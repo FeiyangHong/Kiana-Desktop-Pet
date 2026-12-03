@@ -4,6 +4,7 @@ namespace KianaPet {
   static int Range(int v,int min,int max){return Math.Max(min,Math.Min(max,v));}
   public static void Validate(Config c){
    c.WalkSpeed=Range(c.WalkSpeed,10,120);c.WalkDistanceMin=Range(c.WalkDistanceMin,20,500);c.WalkDistanceMax=Range(c.WalkDistanceMax,c.WalkDistanceMin,600);
+   WalkBoundary.Validate(c);
    c.WalkPauseMin=Range(c.WalkPauseMin,5,600);c.WalkPauseMax=Range(c.WalkPauseMax,c.WalkPauseMin,900);
    if(!new[]{"quiet","occasional","lively","custom"}.Contains(c.WalkProfile))c.WalkProfile="custom";
    if(c.QuietMode!="hide")c.QuietMode="silent";

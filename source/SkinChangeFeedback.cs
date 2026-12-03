@@ -1,10 +1,12 @@
 using System;using System.Linq;using System.Windows;using System.Windows.Media;using System.Windows.Media.Animation;
 namespace KianaPet {
  public sealed class SkinChangeMessages {
-  static readonly string[] lines={"锵锵，换好新衣服啦！","今天这套，喜欢吗？","换个心情，继续陪你～","新造型，准备就绪！","这套也很适合我吧？","悄悄换装，被你发现啦！","衣服换好，陪伴继续！","嘿嘿，今天也要元气满满！"};
-  readonly Random random;int[] order;int cursor,last=-1;
-  public SkinChangeMessages(Random random){this.random=random;}
-  public static bool Contains(string text){return lines.Contains(text);}
+  static readonly string[] kianaLines={"锵锵，换好新衣服啦！","今天这套，喜欢吗？","换个心情，继续陪你～","新造型，准备就绪！","这套也很适合我吧？","悄悄换装，被你发现啦！","衣服换好，陪伴继续！","嘿嘿，今天也要元气满满！"};
+  static readonly string[] haibaraLines={"换好了。可以走了吗？","今天就穿这套吧。","嗯，这样挺舒服的。","你也觉得这个颜色合适？","别看那么久啦。","偶尔换一下，也不错。","我准备好了。","这件的口袋正合适。"};
+  readonly string[] lines;readonly Random random;int[] order;int cursor,last=-1;
+  public SkinChangeMessages(Random random):this(random,false){}
+  public SkinChangeMessages(Random random,bool haibara){this.random=random;lines=haibara?haibaraLines:kianaLines;}
+  public static bool Contains(string text){return kianaLines.Contains(text)||haibaraLines.Contains(text);}
   public string Next(){
    if(order==null||cursor==order.Length){order=Enumerable.Range(0,lines.Length).ToArray();for(int i=order.Length-1;i>0;i--){int j=random.Next(i+1),value=order[i];order[i]=order[j];order[j]=value;}if(order[0]==last){int j=1+random.Next(order.Length-1),value=order[0];order[0]=order[j];order[j]=value;}cursor=0;}
    last=order[cursor++];return lines[last];
@@ -18,6 +20,7 @@ namespace KianaPet {
  }
  public sealed partial class PetWindow {
   readonly SkinChangeMessages skinChangeMessages=new SkinChangeMessages(new Random());
+  readonly SkinChangeMessages haibaraSkinMessages=new SkinChangeMessages(new Random(),true);
   readonly Random skinActionRandom=new Random();
   string lastSkinAction="",skinShowcaseExpectedState="",skinShowcaseAction="";
   bool skinShowcaseRunning,skinShowcaseSeated,skinShowcaseSwapStarted,skinFeedbackBubbleOwned;

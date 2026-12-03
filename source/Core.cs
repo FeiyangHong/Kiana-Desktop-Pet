@@ -38,10 +38,12 @@ namespace KianaPet {
   public string NoticeSourceStyle="icon-name";
   public string MusicSeatedStyle="classic";
   public int MusicEntryDelaySeconds=3,MusicPlaybackGraceSeconds=5;
+  public string MusicTaskMode="tasks";
   public bool MusicChorusImmediate=true,MusicContinueAcrossTracks=true;
   public string MusicReactionMode="quiet";public string MusicNormalAction="",MusicChorusAction="";public bool MusicChorusEnabled=true;public SongMusicPreference[] MusicSongPreferences=new SongMusicPreference[0];
   public bool LaunchChatGPTOnStart=false,LaunchMusicOnStart=false,NoticeSound=false,NoticeQuiet=false;public int CompletionNoticeSeconds=6,NotificationGraceSeconds=30;
   public bool HasPosition=false,LockPetPosition=false,LockMusicPosition=false,SmoothTransitions=true;
+  public Dictionary<string,WalkBoundary> WalkBoundaries=new Dictionary<string,WalkBoundary>();
   public string WalkProfile="occasional";
   public int WalkSpeed=38,WalkDistanceMin=65,WalkDistanceMax=235,WalkPauseMin=12,WalkPauseMax=32;
   public bool QuietAppsEnabled=false,QuietForegroundOnly=true,QuietHoursEnabled=false;

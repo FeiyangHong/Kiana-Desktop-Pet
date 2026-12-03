@@ -130,7 +130,7 @@ namespace KianaPet {
    if(playAction)PlaySkinShowcase();
    if(!Settings.Bubbles)return;
    if(bubble.Visibility==System.Windows.Visibility.Visible&&now<bubbleUntil)return;
-   Say(skinChangeMessages.Next(),2.8);skinFeedbackBubbleOwned=true;
+   Say((PetTouch.IsHaibara(Settings.Skin)?haibaraSkinMessages:skinChangeMessages).Next(),2.8);skinFeedbackBubbleOwned=true;
   }
   void ManualSkinShuffleReset(){if(!skinShuffleReady)return;CancelSkinShuffleRequest();skinShuffle.Configure(Settings);skinShuffle.Manual(Settings);skinShuffleError="";SaveSkinShuffle();}
   public void UpdateSkinShuffleSettings(){CancelSkinShuffleRequest();Settings.Validate();skinShuffle.Configure(Settings);skinShuffleError="";Save();SaveSkinShuffle();}

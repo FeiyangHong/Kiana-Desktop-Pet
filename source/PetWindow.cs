@@ -26,7 +26,7 @@ namespace KianaPet {
   double walkTrackStart,walkTrackElapsed;string walkTrackAction;
   double stateAt=0,interactionUntil=0,bubbleUntil=0,nextWalk=15,walkUntil=0,targetX=0,velocity=0,lastTick=0,lastSlow=0;
   DateTime awakeUntil=DateTime.Now.AddSeconds(45);bool forceSleep=false,sleeping=false,dragging=false,pressed=false,hover=false,manualHidden=false,fullscreenHidden=false,quitting=false,busyPoll=false;
-  Native.Point pressPoint,lastDrag;Native.Rect pressRect;System.Windows.Point touchPoint;
+  Native.Point pressPoint,lastDrag;Native.Rect pressRect;
   int lastFrame=-1;public string StatusText{get{return !Settings.LinkChatGPT?"联动已关闭":Link.Current.Connected&&!Link.Current.Stale&&DateTime.UtcNow-Link.Current.At>=TimeSpan.FromSeconds(10)?"状态待确认 · 上次检测已过期":Link.Current.Label;}} public string CurrentAction{get{return skinShowcaseRunning?SkinShowcaseVisibleAction(Math.Max(0,(clock.Elapsed.TotalSeconds-skinShowcaseAt)*1000)):state;}}
   public PetWindow(bool isPreview){preview=isPreview;Settings=Store.Load();Pets=PetCatalog.Load();if(!Pets.Any(p=>p.Id==Settings.Skin))Settings.Skin=Pets[0].Id;
    PetVisuals.Apply(this,false);PetVisuals.InstallTooltips(this);Title="琪亚娜桌宠";WindowStyle=WindowStyle.None;ResizeMode=ResizeMode.NoResize;AllowsTransparency=true;Background=Brushes.Transparent;Topmost=true;ShowInTaskbar=false;ShowActivated=false;
@@ -61,9 +61,9 @@ namespace KianaPet {
   public void ApplySettings(){Settings.Validate();Link.StaleGraceSeconds=Settings.NotificationGraceSeconds;ApplyInputOptions();ApplyAppearance();UpdateMenuPriority(externalMenus!=null&&externalMenus.Active);poll.Interval=TimeSpan.FromSeconds(2);musicTimer.Interval=TimeSpan.FromMilliseconds(850);linkFailures=musicFailures=0;lastQuietScan=-10;UpdateQuiet(clock.Elapsed.TotalSeconds);ResizePet();nextWalk=clock.Elapsed.TotalSeconds+3;walkUntil=0;if(!Settings.SleepSchedule&&!Settings.IdleSleep)forceSleep=false;Save();}
   public void Say(string text,double seconds){if(!Settings.Bubbles||quietActive||sessionLocked)return;skinFeedbackBubbleOwned=false;bubbleText.Text=text;bubble.Visibility=Visibility.Visible;bubbleUntil=clock.Elapsed.TotalSeconds+seconds;}
   public void React(string action,string text,double seconds){interaction=action;double duration=AnimationAssets.HasTracks(Settings.Skin)?AnimationAssets.Duration(Settings.Skin,action)/1000:seconds;interactionUntil=clock.Elapsed.TotalSeconds+duration/AnimationTiming.Speed(Settings,action);walkUntil=0;nextWalk=clock.Elapsed.TotalSeconds+12;Say(text,seconds);}
-  void PointerDown(object sender,MouseButtonEventArgs e){StopSkinVisual();if(e.ClickCount>=2){Wake();React("waving",AnimationAssets.HasTracks(Settings.Skin)?"我在听。":"琪亚娜，随时待命！",3);return;}forceSleep=false;awakeUntil=DateTime.Now.AddMinutes(15);Native.GetCursorPos(out pressPoint);lastDrag=pressPoint;pressRect=Bounds();touchPoint=e.GetPosition(sprite);pressed=true;dragging=false;velocity=0;walkUntil=0;sprite.CaptureMouse();e.Handled=true;}
+  void PointerDown(object sender,MouseButtonEventArgs e){pressedPart=HitPet(e.GetPosition(sprite));if(pressedPart==TouchPart.Empty)return;StopSkinVisual();if(e.ClickCount>=2){Wake();React("waving",AnimationAssets.HasTracks(Settings.Skin)?"我在听。":"琪亚娜，随时待命！",3);return;}forceSleep=false;awakeUntil=DateTime.Now.AddMinutes(15);Native.GetCursorPos(out pressPoint);lastDrag=pressPoint;pressRect=Bounds();pressed=true;dragging=false;velocity=0;walkUntil=0;sprite.CaptureMouse();e.Handled=true;}
   void PointerMove(object sender,MouseEventArgs e){if(!pressed||Settings.LockPetPosition)return;Native.Point p;Native.GetCursorPos(out p);int dx=p.X-pressPoint.X,dy=p.Y-pressPoint.Y;if(Math.Abs(dx)+Math.Abs(dy)>(e.StylusDevice==null?5:12)*DpiScale)dragging=true;if(dragging){MoveTo(pressRect.Left+dx,pressRect.Top+dy);if(p.X!=lastDrag.X)dragState=p.X<lastDrag.X?"running-left":"running-right";lastDrag=p;}e.Handled=true;}
-  void PointerUp(object sender,MouseButtonEventArgs e){if(!pressed)return;bool moved=dragging;pressed=false;dragging=false;sprite.ReleaseMouseCapture();ClampPosition();if(moved){walkPlanner.Reset();React("waving","这里也不错！",2);}else if(ambientPlanner.Touch(clock.Elapsed.TotalSeconds)){double y=touchPoint.Y/sprite.ActualHeight;if(y<0.38)React("pat","嘿嘿，再摸一下！",3);else if(y<0.62)React("jumping","被你戳到啦！",2.5);else React("waving","我在呢～",3);}Save();e.Handled=true;}
+  void PointerUp(object sender,MouseButtonEventArgs e){if(!pressed)return;bool moved=dragging;pressed=false;dragging=false;sprite.ReleaseMouseCapture();ClampPosition();if(moved){walkPlanner.Reset();React("waving","这里也不错！",2);}else if(ambientPlanner.Touch(clock.Elapsed.TotalSeconds)){string action=pressedPart==TouchPart.Hair?"pat":pressedPart==TouchPart.Face?"jumping":"waving";React(action,PetTouch.Reply(Settings.Skin,pressedPart),3);}Save();e.Handled=true;}
   void Tick(object sender,EventArgs e){double now=clock.Elapsed.TotalSeconds,dt=Math.Min(.1,Math.Max(0,now-lastTick));lastTick=now;
    if(now-lastSlow>0.6){lastSlow=now;UpdateQuiet(now);fullscreenHidden=Settings.HideFullscreen&&Native.IsFullscreen(handle);string hidden=RefreshPetVisibility();
     MaintainWindowStack();
@@ -80,11 +80,29 @@ namespace KianaPet {
    if(now>=interactionUntil)interaction=null;
    string linked=Settings.LinkChatGPT&&Link.Current.Connected&&!Link.Current.Stale&&DateTime.UtcNow-Link.Current.At<TimeSpan.FromSeconds(10)?Link.Current.State:"idle";
 
-   string musicAction=ChooseMusicReaction(now,!sleeping&&!pressed&&!dragging&&!quietActive&&interaction==null&&linked=="idle"&&(toolbarMenu==null||!toolbarMenu.IsOpen)&&!NoticePreviewOpen);
+   bool canListen=!sleeping&&!pressed&&!dragging&&!quietActive&&interaction==null&&(toolbarMenu==null||!toolbarMenu.IsOpen)&&!NoticePreviewOpen;
+   string musicAction=ChooseMusicReaction(now,canListen&&(Settings.MusicTaskMode!="tasks"||linked=="idle"));
+   musicTaskContext=musicAction!=null;
+   string visualTask=linked;
+   if(musicTaskContext){
+    visualTask=MusicTaskPolicy.InterruptingState(Settings.MusicTaskMode,linked,NotificationsAvailable&&!Link.Current.Stale?Link.Current.Notices:null);
+    if(visualTask!="idle")musicAction=null;
+   }
    if(musicAction!=null){walkUntil=0;nextWalk=Math.Max(nextWalk,now+2);}
    bool canWalk=!FocusQuietActive&&musicAction==null&&Settings.Walking&&!Settings.ReduceMotion&&clock.Elapsed.TotalSeconds>=interactionHoldUntil&&noticeCenter==null&&storageWindow==null&&!Settings.LockPetPosition&&!quietActive&&!sleeping&&!pressed&&!hover&&!ToolbarActive&&settingsWindow==null&&interaction==null&&linked=="idle";
-   Native.Rect rect=Bounds();var area=Forms.Screen.FromHandle(handle).WorkingArea;if(ToolbarActive)interactionHoldUntil=now+1.8;if(CursorBlocksWalk(rect,DpiScale)){canWalk=false;walkUntil=0;nextWalk=Math.Max(nextWalk,now+2);}
-   if(!Settings.LockPetPosition&&!pressed&&!ToolbarActive&&Settings.Gravity&&rect.Bottom<area.Bottom-3){velocity=Math.Min(750,velocity+1000*dt);MoveTo(rect.Left,Settings.ReduceMotion?area.Bottom-rect.Height:Math.Min(area.Bottom-rect.Height,rect.Top+velocity*dt));}else velocity=0;
+   Native.Rect rect=Bounds();var screen=Forms.Screen.FromHandle(handle);var area=screen.WorkingArea;
+   WalkBoundary boundary;bool constrained=Settings.WalkBoundaries.TryGetValue(screen.DeviceName,out boundary);
+   if(constrained)area=boundary.Reachable(screen.WorkingArea,new System.Drawing.Rectangle(rect.Left,rect.Top,rect.Width,rect.Height));
+   if(area.IsEmpty){canWalk=false;walkUntil=0;}
+   if(ToolbarActive)interactionHoldUntil=now+1.8;if(CursorBlocksWalk(rect,DpiScale)){canWalk=false;walkUntil=0;nextWalk=Math.Max(nextWalk,now+2);}
+   if(!Settings.LockPetPosition&&!pressed&&!ToolbarActive&&Settings.Gravity&&!area.IsEmpty&&rect.Bottom<area.Bottom-3){velocity=Math.Min(750,velocity+1000*dt);MoveTo(rect.Left,Settings.ReduceMotion?area.Bottom-rect.Height:Math.Min(area.Bottom-rect.Height,rect.Top+velocity*dt));
+    rect=Bounds();
+    if(constrained){
+     area=boundary.Reachable(screen.WorkingArea,new System.Drawing.Rectangle(rect.Left,rect.Top,rect.Width,rect.Height));
+     if(area.IsEmpty){canWalk=false;walkUntil=0;}
+    }
+   }else velocity=0;
+   if(constrained&&walkUntil>now&&(targetX<area.Left||targetX>area.Right-rect.Width)){walkUntil=0;nextWalk=now+1;}
    double scale=DpiScale;if(canWalk&&now>=nextWalk){targetX=CursorSafeTarget(rect,area,scale);walkMotion.Begin(rect.Left,targetX);walkTrackStart=rect.Left;walkUntil=now+Math.Abs(targetX-rect.Left)/WalkPixelsPerSecond(targetX<rect.Left?"running-left":"running-right",scale)+2;nextWalk=walkUntil+Settings.WalkPauseMin+random.NextDouble()*(Settings.WalkPauseMax-Settings.WalkPauseMin);}
    bool walking=canWalk&&now<walkUntil&&Math.Abs(targetX-rect.Left)>3;
    string direction=targetX<rect.Left?"running-left":"running-right";
@@ -103,7 +121,7 @@ namespace KianaPet {
     MoveTo(Rules.Clamp(x,area.Left,area.Right-rect.Width),rect.Top);
    }else walkMotion.Begin(rect.Left,targetX);
    AmbientTick(now,!FocusQuietActive&&musicAction==null&&!Settings.ReduceMotion&&noticeCenter==null&&storageWindow==null&&!sleeping&&!walking&&!pressed&&!hover&&!ToolbarActive&&!quietActive&&settingsWindow==null&&interaction==null&&linked=="idle");
-   string chosen=Rules.ChooseState(sleeping,dragging,dragState,interaction,linked,walking,direction);if(chosen=="idle"&&musicAction!=null)chosen=musicAction;if(dragging)chosen="carry";if(chosen!=state){SkinVisualActionChanged(chosen);state=chosen;stateAt=now;lastFrame=-1;if(Settings.SmoothTransitions&&MotionSettings.Enabled&&!dragging)sprite.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.82,1,TimeSpan.FromMilliseconds(120)));}
+   string chosen=Rules.ChooseState(sleeping,dragging,dragState,interaction,visualTask,walking,direction);if(chosen=="idle"&&musicAction!=null)chosen=musicAction;if(dragging)chosen="carry";if(chosen!=state){SkinVisualActionChanged(chosen);state=chosen;stateAt=now;lastFrame=-1;if(Settings.SmoothTransitions&&MotionSettings.Enabled&&!dragging)sprite.BeginAnimation(OpacityProperty,new System.Windows.Media.Animation.DoubleAnimation(.82,1,TimeSpan.FromMilliseconds(120)));}
    TrySkinShuffle(now);DrawAnimation((now-stateAt)*1000);
    string routine=sleeping?"sleep":DateTime.Now.Hour<12?"morning":DateTime.Now.Hour<18?"day":"evening";
    if(lastRoutine.Length==0)lastRoutine=routine;else if(routine!=lastRoutine){lastRoutine=routine;if(routine=="sleep")Say("晚安，休息一下。",4);else if(routine=="morning")Say("早上好，新的一天开始啦！",5);}
@@ -118,7 +136,7 @@ namespace KianaPet {
    var shuffleNow=new MenuItem{Header="立即随机换装",IsEnabled=CanRequestSkinShuffle};shuffleNow.Click+=delegate{RequestSkinShuffle();};menu.Items.Add(shuffleNow);
    var skins=Submenu(menu,"换一套衣服");foreach(PetInfo pet in Pets){string id=pet.Id;var item=new MenuItem{Header=pet.Name,IsCheckable=true,IsChecked=id==Settings.Skin};item.Click+=delegate{SelectSkin(id);};skins.Items.Add(item);}
    skins.Items.Add(new Separator());Add(skins,"今天固定这套",HoldSkinToday);Add(skins,"恢复随机换装并重新计时",ResumeSkinShuffle);
-   var interact=Submenu(menu,"互动与休息");Add(interact,"摸摸头",delegate{Wake();React("pat","嘿嘿，今天也要开心！",3);});Add(interact,"整理头发",delegate{React("groom","整理好啦～",2.1);});Add(interact,"伸个懒腰",delegate{React("stretch","活动一下！",2.1);});Add(interact,"打个招呼",delegate{Wake();React("waving",AnimationAssets.HasTracks(Settings.Skin)?"我在听。":"琪亚娜，随时待命！",3);});if(AnimationAssets.Supports(Settings.Skin,"drink"))Add(interact,"喝口饮料",delegate{React("drink","慢慢喝一口。",2.2);});Add(interact,sleeping?"醒来陪我（30 分钟）":"休息一会儿",delegate{if(sleeping)Wake();else Rest();});
+   var interact=Submenu(menu,"互动与休息");Add(interact,"摸摸头",delegate{Wake();React("pat",PetTouch.Reply(Settings.Skin,TouchPart.Hair),3);});Add(interact,"整理头发",delegate{React("groom","整理好啦～",2.1);});Add(interact,"伸个懒腰",delegate{React("stretch","活动一下！",2.1);});Add(interact,"打个招呼",delegate{Wake();React("waving",AnimationAssets.HasTracks(Settings.Skin)?"我在听。":"琪亚娜，随时待命！",3);});if(AnimationAssets.Supports(Settings.Skin,"drink"))Add(interact,"喝口饮料",delegate{React("drink","慢慢喝一口。",2.2);});Add(interact,sleeping?"醒来陪我（30 分钟）":"休息一会儿",delegate{if(sleeping)Wake();else Rest();});
    Add(interact,"专注计时与休息提醒",OpenFocusSettings);
    var scenes=Submenu(menu,"切换使用场景");for(int i=0;i<Settings.Scenes.Length;i++){int index=i;Add(scenes,Settings.Scenes[i].Name,delegate{ApplyScene(index);});}
    var bars=Submenu(menu,"音乐与工具栏");Add(bars,Settings.MusicEnabled?"收起音乐栏":"显示音乐栏",delegate{Settings.MusicEnabled=!Settings.MusicEnabled;ApplySettings();});Add(bars,Settings.MusicHoverOnly?"音乐栏设为常驻":"音乐栏改为悬停显示",delegate{SetMusicPinned(Settings.MusicHoverOnly);});Add(bars,Settings.ToolbarPinned?"工具栏改为悬停显示":"工具栏设为常驻",delegate{SetToolbarPinned(!Settings.ToolbarPinned);});Add(bars,"连接网易云音乐",LaunchMusic);AddSongMusicMenu(bars);Add(bars,"查看音乐联动状态",ShowMusicActivity);bars.Items.Add(new Separator());Add(bars,"恢复音乐栏到默认位置",ResetMusicPosition);Add(bars,"音乐栏放到宠物下方",delegate{RestoreMusicDock("below");});Add(bars,"音乐栏放到宠物左侧",delegate{RestoreMusicDock("left");});Add(bars,"音乐栏放到宠物右侧",delegate{RestoreMusicDock("right");});

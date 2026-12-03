@@ -32,7 +32,8 @@ namespace KianaPet {
  }
  public sealed partial class PetWindow {
   public MusicActivityReport MusicActivityStatus{get{
-   string blocked=manualHidden||fullscreenHidden||quietHidden||sessionLocked||!IsVisible?"桌宠当前隐藏或锁屏，暂不更新可见动作。":pressed||dragging?"正在拖动／按住桌宠，手动互动优先。":sleeping?"桌宠正在休息，睡眠动作优先。":quietActive?"免打扰中，自动音乐动作暂停。":interaction!=null?"正在播放手动互动或日常互动，结束后恢复音乐规则。":Settings.LinkChatGPT&&Link.Current.Connected&&!Link.Current.Stale&&DateTime.UtcNow-Link.Current.At<TimeSpan.FromSeconds(10)&&Link.Current.State!="idle"?"GPT 任务状态优先，任务空闲后恢复音乐动作。":NoticePreviewOpen||(toolbarMenu!=null&&toolbarMenu.IsOpen)?"通知预览或菜单正在使用，暂缓音乐动作。":"";
+   string blocked=manualHidden||fullscreenHidden||quietHidden||sessionLocked||!IsVisible?"桌宠当前隐藏或锁屏，暂不更新可见动作。":pressed||dragging?"正在拖动／按住桌宠，手动互动优先。":sleeping?"桌宠正在休息，睡眠动作优先。":quietActive?"免打扰中，自动音乐动作暂停。":interaction!=null?"正在播放手动互动或日常互动，结束后恢复音乐规则。":Settings.LinkChatGPT&&Link.Current.Connected&&!Link.Current.Stale&&DateTime.UtcNow-Link.Current.At<TimeSpan.FromSeconds(10)&&MusicTaskPolicy.InterruptingState(Settings.MusicTaskMode,Link.Current.State,Link.Current.Notices)!="idle"?"当前提醒规则让 GPT 任务动作优先。任务处理后恢复听歌。":NoticePreviewOpen||(toolbarMenu!=null&&toolbarMenu.IsOpen)?"通知预览或菜单正在使用，暂缓音乐动作。":"";
+   if(blocked==""&&NotificationsAvailable&&!Link.Current.Stale&&CurrentAction.StartsWith("music-",StringComparison.Ordinal)&&MusicBadgeOnly(Link.Current.State)&&Link.Current.State!="idle")blocked="当前 GPT 状态仅更新铃铛，音乐动作继续。";
    if(skinShowcaseRunning)blocked="正在播放换装展示动作，结束后恢复当前音乐姿态；播放进度与副歌判断继续。";
    return MusicActivity.Read(Settings,Music.Current,chorusLibrary.For(Music.Current.Id),chorusLibrary.StatusFor(Music.Current.Id),CurrentAction,blocked,musicReactionPlanner.RemainingDelay(clock.Elapsed.TotalSeconds,Settings),musicReactionPlanner.Retaining(Music.Current,clock.Elapsed.TotalSeconds,DateTime.UtcNow,Settings),DateTime.UtcNow);
   }}

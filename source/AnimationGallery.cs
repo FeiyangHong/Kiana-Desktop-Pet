@@ -2,6 +2,7 @@ using System;using System.IO;using System.Linq;using System.Collections.Generic;
 namespace KianaPet {
  public sealed class AnimationChoice {
   public string Id,Name,Category,When;public double Duration;
+  public string ActionId{get{return Id;}}public string DisplayName{get{return Name;}}
   public AnimationChoice(string id,string name,string category,string when,double duration){Id=id;Name=name;Category=category;When=when;Duration=duration;}
  }
  public sealed class AnimationPose {public BitmapSource Source;public FrameAlignment Alignment;public string Key,SourceLabel;public double Angle;}
@@ -46,6 +47,7 @@ namespace KianaPet {
   readonly Button inheritRate,clearScope;
   readonly Config rateConfig;
   readonly Action<string,string,string,double?> editRate;
+  AnimationComparison comparison;
   bool SharedScope{get{return rateScope.SelectedIndex==1;}}
   string PreviewSkin{get{return Convert.ToString(skins.SelectedValue);}}
   string PreviewSeatedStyle{get{
@@ -61,7 +63,11 @@ namespace KianaPet {
    rateConfig=config??new Config();editRate=editSpeed;
    paused=!MotionSettings.Enabled;var root=new StackPanel();var filters=new Grid();filters.ColumnDefinitions.Add(new ColumnDefinition());filters.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(135)});skins.ItemsSource=pets;skins.DisplayMemberPath="Name";skins.SelectedValuePath="Id";skins.SelectedValue=currentSkin;skins.Padding=category.Padding=new Thickness(6);skins.Margin=new Thickness(0,0,8,8);category.ItemsSource=new[]{"全部动作","日常互动","任务状态","音乐"};category.SelectedIndex=0;Grid.SetColumn(category,1);filters.Children.Add(skins);filters.Children.Add(category);root.Children.Add(filters);
    var body=new Grid();body.ColumnDefinitions.Add(new ColumnDefinition{Width=new GridLength(238)});body.ColumnDefinitions.Add(new ColumnDefinition());var stage=new Grid{Height=232,Background=PetPalette.Brush(PetPalette.Background)};stage.Children.Add(sprite);stage.Children.Add(sleep);var border=new Border{CornerRadius=new CornerRadius(PetVisuals.SurfaceRadius),BorderBrush=PetPalette.Brush(PetPalette.Line),BorderThickness=new Thickness(1),Child=stage,Margin=new Thickness(0,0,12,8)};body.Children.Add(border);var right=new StackPanel();Grid.SetColumn(right,1);right.Children.Add(choices);body.Children.Add(right);root.Children.Add(body);
-   RenderOptions.SetBitmapScalingMode(sprite,BitmapScalingMode.HighQuality);var controls=new WrapPanel();play=CompanionControls.Button(paused?"播放":"暂停",delegate{paused=!paused;play.Content=paused?"播放":"暂停";});controls.Children.Add(play);controls.Children.Add(CompanionControls.Button("重播",delegate{elapsed=0;paused=false;play.Content="暂停";Draw();}));controls.Children.Add(CompanionControls.Button("下一帧",Step));controls.Children.Add(CompanionControls.Button("切换背景",delegate{stage.Background=stage.Background==Brushes.White?PetPalette.Brush(PetPalette.Hex("#20222B")):Brushes.White;}));root.Children.Add(controls);
+   RenderOptions.SetBitmapScalingMode(sprite,BitmapScalingMode.HighQuality);var controls=new WrapPanel();play=CompanionControls.Button(paused?"播放":"暂停",delegate{paused=!paused;play.Content=paused?"播放":"暂停";});controls.Children.Add(play);controls.Children.Add(CompanionControls.Button("重播",delegate{elapsed=0;paused=false;play.Content="暂停";Draw();}));controls.Children.Add(CompanionControls.Button("下一帧",Step));controls.Children.Add(CompanionControls.Button("切换背景",delegate{stage.Background=stage.Background==Brushes.White?PetPalette.Brush(PetPalette.Hex("#20222B")):Brushes.White;}));controls.Children.Add(CompanionControls.Button("双栏对照",delegate{
+    if(comparison!=null){comparison.Activate();return;}
+    comparison=new AnimationComparison(pets,rateConfig,PreviewSkin,selected.Id,PreviewSeatedStyle){Owner=Window.GetWindow(this)};
+    comparison.Closed+=delegate{comparison=null;};comparison.Show();
+   }));root.Children.Add(controls);
    seatedStyle.ItemsSource=new[]{"跟随音乐设置","原版坐姿","头部轻晃","侧向点头"};
    seatedStyle.SelectedIndex=0;
    seatedStyle.HorizontalAlignment=HorizontalAlignment.Left;
@@ -128,6 +134,6 @@ namespace KianaPet {
   void EnsureSource(){string skin=Convert.ToString(skins.SelectedValue);if(source==null||loadedSkin!=skin||loadedStyle!=PreviewSeatedStyle){source=new AnimationPreviewSource(skin,PreviewSeatedStyle);loadedSkin=skin;loadedStyle=PreviewSeatedStyle;if(shownStyle!=loadedStyle)RefreshRate();}}
   void Draw(){if(!IsVisible||disposed)return;try{EnsureSource();var pose=source.Frame(selected,elapsed);if(pose==null)return;sprite.Source=pose.Source;var transforms=new TransformGroup();transforms.Children.Add(new MatrixTransform(SpriteGeometry.Matrix(pose.Alignment,sprite.Width)));if(pose.Angle!=0)transforms.Children.Add(new RotateTransform(pose.Angle,sprite.Width*.46,sprite.Width*1.03));sprite.RenderTransform=transforms;sleep.Visibility=selected.Id=="sleep"?Visibility.Visible:Visibility.Hidden;detail.Text=selected.When+"\n"+pose.SourceLabel;counter.Text=(paused?"已暂停 · ":"播放中 · ")+selected.Name+" · "+(elapsed/CurrentSpeed/1000).ToString("0.00")+" / "+(SelectedDuration/CurrentSpeed/1000).ToString("0.00")+" 秒 · "+CurrentSpeed.ToString("0.##")+"×";updatingSeek=true;seek.Value=elapsed/SelectedDuration;updatingSeek=false;}catch(Exception e){detail.Text="此动作暂无法预览："+e.Message;timer.Stop();}}
   public void Step(){EnsureSource();paused=true;play.Content="播放";string key=source.Frame(selected,elapsed).Key;for(double dt=1;dt<=SelectedDuration+10;dt+=10){double next=(elapsed+dt)%SelectedDuration;if(source.Frame(selected,next).Key!=key){elapsed=next;break;}}Draw();}
-  public void Dispose(){disposed=true;timer.Stop();clock.Stop();source=null;sprite.Source=null;}
+  public void Dispose(){if(comparison!=null)comparison.Close();disposed=true;timer.Stop();clock.Stop();source=null;sprite.Source=null;}
  }
 }

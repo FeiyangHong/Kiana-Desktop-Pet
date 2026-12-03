@@ -1,5 +1,18 @@
 # 琪亚娜独立桌宠
 
+## 0.10.2 使用入口
+
+| 想做什么 | 在哪里操作 |
+| --- | --- |
+| 让角色回应触摸 | 直接点角色的头发或脸。站着、走动和坐着时，触摸位置会随画面变化。琪亚娜和灰原哀有各自的回应。 |
+| 听歌时减少 GPT 打断 | **设置 → 音乐 → 听歌时的 ChatGPT 提醒**。选「仅需要处理时切换」后，思考和完成只更新铃铛，等待回应和失败才切换人物动作。 |
+| 对比两套动画 | **设置 → 效果预览 → 动作图鉴 → 双栏对照**。左侧默认固定待机帧，左右可选不同皮肤，在实际桌宠大小下检查描边、身高和循环衔接。 |
+| 避开正在工作的区域 | **设置 → 活动与作息 → 每块显示器的活动范围…**。选中屏幕，在示意图上拖出活动区或避让区，再保存。 |
+| 合并两台电脑的个性设置 | **设置 → 场景与维护 → 共享偏好快照**。绑定同一共享文件，两端按皮肤、动作和坐姿逐项合并。 |
+| 断网时继续看已缓存歌词 | 在**设置 → 音乐**开启歌词。有有效缓存时直接读取，临时失败会重试。逐句对时仍需要播放器提供歌曲 ID 和进度。 |
+
+[动作对照与歌词说明](docs/animation-preview-and-lyrics.md) · [双设备合并说明](docs/companion-features.md)
+
 ## 效果演示
 
 ### 每套皮肤单独记住大小（0.10.1）
@@ -82,7 +95,7 @@
 git clone https://github.com/FeiyangHong/Kiana-Desktop-Pet.git
 cd Kiana-Desktop-Pet
 .\build-release.ps1
-.\dist\Kiana-Desktop-Pet-0.10.1-Windows\install.ps1 -InstallRoot 'E:\Kiana-Desktop-Pet\runtime\KianaDesktopPet'
+.\dist\Kiana-Desktop-Pet-0.10.2-Windows\install.ps1 -InstallRoot 'E:\Kiana-Desktop-Pet\runtime\KianaDesktopPet'
 ```
 
 `-InstallRoot` 可改为本机希望保存程序、设置与日志的目录；ChatGPT 平滑联动组件会装在其同级的 `KianaSmoothPet`。首次启动桌宠请使用安装器生成的“琪亚娜桌宠”快捷方式。另一台电脑拉取更新后重新构建、安装即可；本机设置会保留并在更新前备份。
@@ -108,7 +121,7 @@ cd Kiana-Desktop-Pet
 
 脚本先完成构建和包校验，再让当前安装保存、退出。构建、网络或 Git 检查失败时，运行中的桌宠不受影响；重复启动更新会被拦截。不会自动提交、推送、暂存、覆盖本地修改或解决分叉。ChatGPT 平滑组件及其会话保持原样。程序备份在运行目录的 `managed-backups/`，最近部署日志在 `.local/last-deploy.log`。
 
-两台电脑分别保留自己的仓库路径、偏好与联动会话；`runtime/` 和 `.local/` 已由 Git 忽略。源码修改经测试后自行提交、推送，另一台再“拉取 GitHub 更新并应用”。仅执行 `git pull` 不会替换正在运行的程序。通用偏好仍通过设置导出/导入，不复制整个运行目录。
+两台电脑分别保留自己的仓库路径、偏好与联动会话；`runtime/` 和 `.local/` 已由 Git 忽略。源码修改经测试后自行提交、推送，另一台再“拉取 GitHub 更新并应用”。仅执行 `git pull` 不会替换正在运行的程序。通用偏好可通过设置导出、导入，或绑定共享快照按项目合并。
 
 ## 功能说明
 
