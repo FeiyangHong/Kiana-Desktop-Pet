@@ -142,7 +142,14 @@ namespace KianaPet {
    var scenes=Submenu(menu,"切换使用场景");for(int i=0;i<Settings.Scenes.Length;i++){int index=i;Add(scenes,Settings.Scenes[i].Name,delegate{ApplyScene(index);});}
    var bars=Submenu(menu,"音乐与工具栏");Add(bars,Settings.MusicEnabled?"收起音乐栏":"显示音乐栏",delegate{Settings.MusicEnabled=!Settings.MusicEnabled;ApplySettings();});Add(bars,Settings.MusicHoverOnly?"音乐栏设为常驻":"音乐栏改为悬停显示",delegate{SetMusicPinned(Settings.MusicHoverOnly);});Add(bars,Settings.ToolbarPinned?"工具栏改为悬停显示":"工具栏设为常驻",delegate{SetToolbarPinned(!Settings.ToolbarPinned);});Add(bars,"连接网易云音乐",LaunchMusic);AddSongMusicMenu(bars);Add(bars,"查看音乐联动状态",ShowMusicActivity);bars.Items.Add(new Separator());Add(bars,"恢复音乐栏到默认位置",ResetMusicPosition);Add(bars,"音乐栏放到宠物下方",delegate{RestoreMusicDock("below");});Add(bars,"音乐栏放到宠物左侧",delegate{RestoreMusicDock("left");});Add(bars,"音乐栏放到宠物右侧",delegate{RestoreMusicDock("right");});
    var desktop=Submenu(menu,"桌面活动与位置");Add(desktop,Settings.Walking?"暂停自由走动":"开启自由走动",delegate{Settings.Walking=!Settings.Walking;ApplySettings();});Add(desktop,Settings.LockPetPosition?"解锁宠物位置":"锁定宠物位置",delegate{Settings.LockPetPosition=!Settings.LockPetPosition;ApplySettings();});Add(desktop,"回到屏幕右下角",CenterPet);Add(desktop,"鼠标穿透（从托盘恢复）",delegate{Native.StylePet(handle,true);Say("双击托盘图标可以恢复互动。",4);});Add(desktop,"暂时隐藏（从托盘恢复）",delegate{manualHidden=true;Hide();});
-   menu.Items.Add(new Separator());Add(menu,manualQuiet?"关闭临时免打扰":"开启临时免打扰",ToggleQuiet);Add(menu,"通知中心",OpenNoticeCenter);Add(menu,"设置",OpenSettings);menu.Items.Add(new Separator());Add(menu,"退出独立桌宠",delegate{Close();});return menu;
+   menu.Items.Add(new Separator());Add(menu,manualQuiet?"关闭临时免打扰":"开启临时免打扰",ToggleQuiet);Add(menu,"通知中心",OpenNoticeCenter);Add(menu,"设置",OpenSettings);menu.Items.Add(new Separator());Add(menu,"退出独立桌宠",delegate{Close();});
+   if(!Settings.LargeTouchTargets){
+    foreach(var item in menu.Items.OfType<MenuItem>()){
+     item.MinHeight=30;
+     item.Padding=new Thickness(8,4,8,4);
+    }
+   }
+   return menu;
   }
   static MenuItem Submenu(ItemsControl parent,string label){var item=new MenuItem{Header=label};parent.Items.Add(item);return item;}
   static void Add(ItemsControl menu,string label,Action callback){MenuItem item=new MenuItem{Header=label};item.Click+=delegate{callback();};menu.Items.Add(item);}

@@ -10,6 +10,7 @@ using System.Windows.Media;
 namespace KianaPet {
  public sealed partial class PetWindow {
   void AddAppShortcuts(ContextMenu menu){
+   var group=Submenu(menu,"快捷启动");
    var gpt=Link.Current;
    var music=Music.Current;
    var now=DateTime.UtcNow;
@@ -23,12 +24,11 @@ namespace KianaPet {
    var note=new TextBlock{Text="♫",FontFamily=new FontFamily("Segoe UI Symbol"),FontSize=12,
     TextAlignment=TextAlignment.Center,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center};
    var musicIcon=new Border{Width=16,Height=16,CornerRadius=new CornerRadius(8),Background=PetPalette.Brush(PetPalette.Hex("#E33742")),Child=note};
-   AddAppShortcut(menu,"打开 ChatGPT",chatIcon,chatState,connected && !UpdatingGPT,chat:true);
-   AddAppShortcut(menu,"打开网易云音乐",musicIcon,musicState,listening,chat:false);
-   menu.Items.Add(new Separator());
+   group.Items.Add(AppShortcut(menu,"打开 ChatGPT",chatIcon,chatState,connected && !UpdatingGPT,chat:true));
+   group.Items.Add(AppShortcut(menu,"打开网易云音乐",musicIcon,musicState,listening,chat:false));
   }
 
-  void AddAppShortcut(ContextMenu menu,string label,UIElement icon,string status,bool active,bool chat){
+  MenuItem AppShortcut(ContextMenu menu,string label,UIElement icon,string status,bool active,bool chat){
    var hint=new TextBlock{Text=status,FontSize=11,Margin=new Thickness(6,0,0,0),
     Foreground=PetPalette.Brush(active?PetPalette.Hex(PetPalette.Dark?"#90DAB8":"#247455"):PetPalette.Muted)};
    var item=new MenuItem{Header=label,Icon=icon,Tag=hint,IsEnabled=!chat || !UpdatingGPT};
@@ -38,7 +38,7 @@ namespace KianaPet {
     menu.IsOpen=false;
     Dispatcher.BeginInvoke(new Action(()=>OpenCompanion(chat)));
    };
-   menu.Items.Add(item);
+   return item;
   }
 
   void OpenCompanion(bool chat){
