@@ -21,7 +21,7 @@ foreach ($name in 'pet-common.ps1','start-smooth.ps1','activate-app.ps1') {
   $original = [IO.File]::ReadAllText($path)
   if ($name -eq 'activate-app.ps1' -and $original -ceq $activation) { continue }
   if ($hash -eq $hotfix[$name] -and $name -ne 'activate-app.ps1') { continue }
-  $previous = $name -eq 'activate-app.ps1' -and $hash -eq 'C5A040E0CAC931C9AF177388061811A30ADDFE06DC3864EC8B55A1965669C8FF'
+  $previous = $name -eq 'activate-app.ps1' -and $hash -in @('C5A040E0CAC931C9AF177388061811A30ADDFE06DC3864EC8B55A1965669C8FF','2F86A17E0F3C1051E8285DB9C7E3336B26371B8284376E19BDAFB87715AD6012')
   if (-not $previous -and $hash -notin @($stock[$name],$hotfix[$name])) {
     Write-Warning "保留自定义或新版平滑启动器，未修改任何脚本（$name）。"
     return

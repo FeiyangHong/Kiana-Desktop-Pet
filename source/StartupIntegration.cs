@@ -13,12 +13,12 @@ namespace KianaPet {
  }
  public sealed partial class PetWindow {
   bool startupHandled;public string StartupStatus{get;private set;}
-  public void LaunchChatGPT(){try{CompanionLauncher.StartChatGPT(true,Settings.GPTConnectionMode!="cdp");}catch(Exception e){System.Windows.MessageBox.Show(e.Message,"打开 ChatGPT");}}
+  public void LaunchChatGPT(){if(UpdatingGPT&&!WaitingForGPT){Say("正在更新 ChatGPT，请稍候。",4);return;}try{CompanionLauncher.StartChatGPT(true,Settings.GPTConnectionMode!="cdp");}catch(Exception e){System.Windows.MessageBox.Show(e.Message,"打开 ChatGPT");}}
   async void StartCompanionApps(){if(startupHandled||preview)return;startupHandled=true;StartupStatus="启动选项已检查";await Task.Delay(700);if(quitting)return;
    try{bool running=CompanionLauncher.Running("ChatGPT");if(StartupRules.ShouldLaunch(Settings.LaunchChatGPTOnStart,running,preview)){CompanionLauncher.StartChatGPT(false,Settings.GPTConnectionMode!="cdp");StartupStatus="正在启动 ChatGPT";}}catch(Exception e){StartupStatus="ChatGPT 未启动："+e.Message;Store.Log(StartupStatus);}
    try{bool running=CompanionLauncher.Running("cloudmusic");if(StartupRules.ShouldLaunch(Settings.LaunchMusicOnStart,running,preview)){CompanionLauncher.StartMusicQuietly(Settings.MusicConnectionMode!="cdp");StartupStatus+=" · 正在启动网易云音乐";}}catch(Exception e){StartupStatus+=" · 音乐未启动："+e.Message;Store.Log(e.Message);}
   }
-  public async void RepairChatGPT(){if(busyPoll||quitting)return;busyPoll=true;try{
+  public async void RepairChatGPT(){if(UpdatingGPT&&!WaitingForGPT){Say("正在更新 ChatGPT，请稍候。",4);return;}if(busyPoll||quitting)return;busyPoll=true;try{
    Link.StaleGraceSeconds=Settings.NotificationGraceSeconds;Link.RequestReconnect();await Link.Poll(Settings.LinkChatGPT,Settings.BackgroundMini,Settings.GPTConnectionMode);
    if(Settings.GPTConnectionMode!="cdp"){ObserveBridgeNotifications();Say(Link.Current.Connected?"当前连接方式已同步。":"请检查本机 Hooks 的注册与信任；无需重启 GPT。",4);return;}string action=StartupRules.RepairAction(Link.Current.Code);
    if(action=="launcher")LaunchChatGPT();else if(action=="disabled")Say("请先开启 ChatGPT 联动。",4);

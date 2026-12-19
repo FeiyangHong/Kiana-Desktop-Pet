@@ -115,7 +115,7 @@ namespace KianaPet {
   public string Compare(Version latest){
    if(latest==null)return "无法确认商店版本";
    if(Current==null)return "未检测到 ChatGPT 商店版";
-   if(Current<latest)return "发现新版本，可前往 Microsoft Store 更新";
+   if(Current<latest)return "发现新版本";
    if(Current>latest)return "本机版本高于商店目录版本";
    return "已是最新版本";
   }

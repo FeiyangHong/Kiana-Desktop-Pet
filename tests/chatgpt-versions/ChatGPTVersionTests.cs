@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Net;
+using System.Reflection;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 using System.Windows;
@@ -46,6 +47,58 @@ class ChatGPTVersionTests {
   for(int i=0;i<300 && !button.IsEnabled;i++)await Task.Delay(60);
   Check(button.IsEnabled,"button available");
  }
+ static Button Find(SettingsWindow w,string text){
+  return SettingsWindow.Descendants<Button>(w).Single(b=>Equals(b.Content,text));
+ }
+ static void SeedOffer(ChatGPTVersions local,Version offer){
+  const BindingFlags flags=BindingFlags.Static|BindingFlags.NonPublic;
+  typeof(SettingsWindow).GetField("lastCatalog",flags).SetValue(null,local.Market+"/"+local.Architecture);
+  typeof(SettingsWindow).GetField("checkedAt",flags).SetValue(null,DateTime.UtcNow);
+  typeof(SettingsWindow).GetField("lastStoreVersion",flags).SetValue(null,offer);
+ }
+ static async Task TestWorkerBridge(){
+  string worker=Path.Combine(Store.Root,"inert worker.ps1");
+  File.WriteAllText(worker,"param($Installed,$Target,$Mode,$SmoothRoot)\n"+
+   "if ($Installed -ne '1.0.0.0' -or $Target -ne '2.0.0.0' -or $Mode -ne 'cdp' -or $SmoothRoot -ne 'C:\\mock root') {exit 11}\n"+
+   "Write-Host 'Kiana:store'\nStart-Sleep -Milliseconds 150\nexit 16");
+  var call=typeof(PetWindow).GetMethod("RunGPTWorker",BindingFlags.Static|BindingFlags.NonPublic);
+  string stage="";
+  var progress=new Progress<string>(s=>stage=s);
+  int code=await Task.Run(()=>(int)call.Invoke(null,new object[]{worker,@"C:\mock root",new Version("1.0.0.0"),new Version("2.0.0.0"),"cdp",progress}));
+  await Task.Delay(100);
+  Check(code==16 && stage.Contains("Microsoft Store"),"worker argument quoting, status and exit code");
+ }
+ static async Task TestUpdateUI(PetWindow pet,SettingsWindow w,ChatGPTVersions local){
+  if(local.Current==null)return;
+  var install=Find(w,"立即更新");
+  var check=Find(w,"检查更新");
+  foreach(var offer in new[]{local.Current,new Version(local.Current.Major+1,0,0,0)}){
+   SeedOffer(local,offer);
+   w.NavigateCategory("音乐","");
+   await Task.Delay(80);
+   w.NavigateCategory("ChatGPT 联动","");
+   await Task.Delay(120);
+   await WaitForCheck(check);
+   Check(install.IsVisible==(offer>local.Current),"offer button only for strictly newer versions");
+  }
+  w.Capture(Path.Combine(Store.Root,"offer.png"));
+  // Preview mode forbids launching the worker even if a test fails before cancellation.
+  pet.Settings.GPTConnectionMode="hooks";
+  install.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  Check(!check.IsEnabled && !install.IsVisible && Find(w,"取消等待").IsVisible,"waiting locks duplicate submissions");
+  w.Close();
+  var reopened=new SettingsWindow(pet){Left=-16000,Top=-16000,WindowStartupLocation=WindowStartupLocation.Manual,ShowInTaskbar=false,ShowActivated=false};
+  reopened.Show();
+  reopened.NavigateCategory("ChatGPT 联动","");
+  await Task.Delay(120);
+  var cancel=Find(reopened,"取消等待");
+  Check(cancel.IsVisible,"waiting belongs to the pet, survives reopening settings");
+  reopened.Capture(Path.Combine(Store.Root,"waiting.png"));
+  cancel.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+  await Task.Delay(100);
+  Check(!cancel.IsVisible && Find(reopened,"检查更新").IsEnabled && Find(reopened,"立即更新").IsVisible,"cancel restores controls");
+  reopened.Close();
+ }
  [STAThread] static int Main(string[] args){
   TestCatalog();
   Store.Root=args[0];
@@ -68,6 +121,7 @@ class ChatGPTVersionTests {
     await WaitForCheck(check);
     var local=ChatGPTVersions.ReadLocal();
     Check(current.Text.Contains(local.Current==null?"未检测到":local.Current.ToString()) && latest.Text.Contains("尚未检查"),"local-only initial view");
+    Check(!Find(window,"立即更新").IsVisible,"no update before a successful version check");
     var proxy=WebRequest.DefaultWebProxy;
     try{
      WebRequest.DefaultWebProxy=new OfflineProxy();
@@ -95,6 +149,8 @@ class ChatGPTVersionTests {
     window.Width=window.MinWidth;
     window.Capture(Path.Combine(Store.Root,"narrow.png"));
     Check(check.ActualWidth>0 && current.ActualHeight>0 && latest.ActualHeight>0 && status.ActualHeight>0,"minimum window size layout");
+    await TestUpdateUI(pet,window,local);
+    await TestWorkerBridge();
     result=0;
    }catch(Exception e){Console.Error.WriteLine(e);}
    finally{window.Close();app.Shutdown();}

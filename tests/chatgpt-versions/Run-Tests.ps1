@@ -7,6 +7,8 @@ New-Item -ItemType Directory -Path $state -Force | Out-Null
 foreach($item in 'KianaDesktopPet.exe','assets'){
  Copy-Item -LiteralPath (Join-Path $repo $item) -Destination $runtime -Recurse
 }
+New-Item -ItemType Directory -Path (Join-Path $runtime 'scripts') | Out-Null
+Copy-Item -LiteralPath (Join-Path $repo 'scripts/smooth') -Destination (Join-Path $runtime 'scripts') -Recurse
 $framework=Join-Path $env:WINDIR 'Microsoft.NET/Framework64/v4.0.30319'
 $exe=Join-Path $runtime 'ChatGPTVersionTests.exe'
 Copy-Item -LiteralPath (Join-Path $repo 'KianaDesktopPet.exe.config') -Destination ($exe+'.config')
@@ -19,3 +21,5 @@ if($LASTEXITCODE -ne 0){throw 'Version test compilation failed'}
 Write-Output "Test artifacts: $state"
 & $exe $state $(if($Live){'live'}else{'offline'})
 if($LASTEXITCODE -ne 0){throw 'Version tests failed'}
+& powershell.exe -NoProfile -NonInteractive -File (Join-Path $PSScriptRoot 'Update-Tests.ps1')
+if($LASTEXITCODE -ne 0){throw 'Update tests failed'}

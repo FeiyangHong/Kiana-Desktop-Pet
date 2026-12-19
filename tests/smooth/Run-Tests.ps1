@@ -186,6 +186,13 @@ foreach ($case in 'normal','recover','unrelated','otherCode','running','changed'
     Assert-Result ($script:restores -eq [int]($scenario -in 'decline','uacCancelled','unexpected','invalid')) "$scenario fallback"
     Assert-Result ([KianaSmooth.AppActivation]::Calls -eq (1+[int](-not $blocked))) "$scenario activation retries"
   }
+  $KianaAttemptedPackage=$targetName
+  $scenario='decline'
+  $script:attempts=$script:restores=$script:prompts=0
+  [KianaSmooth.AppActivation]::Calls=0
+  [KianaSmooth.AppActivation]::Failures=1
+  Start-KianaRegisteredApp $current @('--remote-debugging-port=9435')
+  Assert-Result ($script:prompts -eq 0 -and $script:attempts -eq 0 -and $script:restores -eq 1) 'No second prompt after an explicit update attempt'
 }
 
 # Exercise the privileged branch in-process with inert substitutes only.

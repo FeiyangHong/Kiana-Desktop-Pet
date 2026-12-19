@@ -189,7 +189,11 @@ namespace KianaSmooth {
     $target=$null
     try { $target=Get-KianaFailedUpdate $current $since $reason }
     catch { Write-Warning ("无法核对商店更新记录："+$_.Exception.Message) }
-    if ($target) {
+    # The explicit update worker already tried this transaction. Never repeat a declined UAC prompt on relaunch.
+    $alreadyTried = Get-Variable -Name KianaAttemptedPackage -ValueOnly -ErrorAction SilentlyContinue
+    if ($target -and $alreadyTried -ceq $target) {
+      Write-Host 'Store update already attempted. Restoring the current registration.'
+    } elseif ($target) {
       try { Repair-KianaStoreUpdate $current $target }
       catch { Write-Warning ("商店更新未完成："+$_.Exception.Message) }
     } elseif ($reason -ne 'uiAccess') { throw }

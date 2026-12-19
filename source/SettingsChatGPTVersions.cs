@@ -9,7 +9,8 @@ using System.Windows.Media;
 namespace KianaPet {
  public sealed partial class SettingsWindow {
   readonly TextBlock installedGPT=new TextBlock(),latestGPT=new TextBlock(),updateGPT=new TextBlock();
-  Button checkGPT;
+  Button checkGPT,installGPT,cancelGPT;
+  Version offeredFrom;
   CancellationTokenSource versionRequest;
   bool versionsClosed;
 
@@ -25,8 +26,17 @@ namespace KianaPet {
    checkGPT.Margin=new Thickness(8,0,0,0);
    checkGPT.ToolTip="仅查询 Microsoft Store 版本，不会下载、安装或重启应用。";
    System.Windows.Automation.AutomationProperties.SetName(checkGPT,"检查更新（ChatGPT）");
-   DockPanel.SetDock(checkGPT,Dock.Right);
-   header.Children.Add(checkGPT);
+   var actions=new WrapPanel();
+   installGPT=Button("立即更新",StartGPTUpdate,true);
+   installGPT.ToolTip="等待你从 ChatGPT 托盘退出后更新，再按原连接方式打开。等待期间可取消。";
+   cancelGPT=Button("取消等待",pet.CancelGPTUpdate,false);
+   installGPT.Visibility=cancelGPT.Visibility=Visibility.Collapsed;
+   installGPT.Margin=cancelGPT.Margin=new Thickness(8,0,0,0);
+   actions.Children.Add(checkGPT);
+   actions.Children.Add(installGPT);
+   actions.Children.Add(cancelGPT);
+   DockPanel.SetDock(actions,Dock.Right);
+   header.Children.Add(actions);
    header.Children.Add(new TextBlock{Text="ChatGPT 版本",FontSize=15,FontWeight=FontWeights.SemiBold,VerticalAlignment=VerticalAlignment.Center});
    body.Children.Add(header);
    var versions=new WrapPanel();
@@ -48,11 +58,36 @@ namespace KianaPet {
     BorderBrush=new SolidColorBrush(Color.FromArgb(90,145,122,178))};
    page.Children.Add(card);
    card.IsVisibleChanged+=delegate{if(card.IsVisible)RefreshChatGPTVersions(false);};
-   Closed+=delegate{versionsClosed=true;if(versionRequest!=null)versionRequest.Cancel();};
+   pet.UpdateChanged+=ShowGPTUpdate;
+   Closed+=delegate{versionsClosed=true;pet.UpdateChanged-=ShowGPTUpdate;if(versionRequest!=null)versionRequest.Cancel();};
+  }
+
+  void StartGPTUpdate(){
+   if(pet.UpdatingGPT || versionRequest!=null || offeredFrom==null || lastStoreVersion==null)return;
+   if(DateTime.UtcNow-checkedAt>=TimeSpan.FromMinutes(30)){
+    RefreshChatGPTVersions(true);return;
+   }
+   pet.QueueGPTUpdate(offeredFrom,lastStoreVersion);
+  }
+
+  void ShowGPTUpdate(){
+   if(versionsClosed || string.IsNullOrEmpty(pet.UpdateMessage))return;
+   offeredFrom=pet.UpdateInstalled;
+   installedGPT.Text="当前版本　"+(offeredFrom==null?"未知":offeredFrom.ToString());
+   latestGPT.Text="最新版本　"+pet.UpdateTarget;
+   updateGPT.Text="更新状态　"+pet.UpdateMessage;
+   checkGPT.IsEnabled=!pet.UpdatingGPT;
+   cancelGPT.Visibility=pet.WaitingForGPT?Visibility.Visible:Visibility.Collapsed;
+   installGPT.Visibility=!pet.UpdatingGPT && offeredFrom!=null && offeredFrom<pet.UpdateTarget &&
+    DateTime.UtcNow-checkedAt<TimeSpan.FromMinutes(30)?Visibility.Visible:Visibility.Collapsed;
   }
 
   async void RefreshChatGPTVersions(bool online){
    if(versionsClosed || versionRequest!=null)return;
+   if(pet.UpdatingGPT){ShowGPTUpdate();return;}
+   if(online)pet.ClearUpdateResult();
+   offeredFrom=null;
+   installGPT.Visibility=cancelGPT.Visibility=Visibility.Collapsed;
    versionRequest=new CancellationTokenSource();
    var token=versionRequest.Token;
    ChatGPTVersions local=null;
@@ -75,9 +110,17 @@ namespace KianaPet {
      checkedAt=DateTime.UtcNow;
     }
     if(lastStoreVersion!=null && lastCatalog==catalog && DateTime.UtcNow-checkedAt<TimeSpan.FromMinutes(30)){
+     if(!online && !string.IsNullOrEmpty(pet.UpdateMessage) && pet.UpdateInstalled==local.Current && pet.UpdateTarget==lastStoreVersion){
+      ShowGPTUpdate();return;
+     }
      latestGPT.Text="最新版本　"+lastStoreVersion;
      updateGPT.Text="更新状态　"+local.Compare(lastStoreVersion)+"  ·  "+checkedAt.ToLocalTime().ToString("HH:mm")+" 检查";
      latestGPT.ToolTip="Microsoft Store · "+local.Market+" · "+local.Architecture+"\n实际推送时间以商店为准。";
+     if(local.Current!=null && local.Current<lastStoreVersion){
+      offeredFrom=local.Current;
+      installGPT.Visibility=Visibility.Visible;
+      updateGPT.Text+="\n点击后请从 ChatGPT 托盘退出。更新后将按原方式打开。";
+     }
     }else{
      updateGPT.Text="更新状态　尚未检查 · 仅查询 Microsoft Store，不会安装或重启应用";
     }
