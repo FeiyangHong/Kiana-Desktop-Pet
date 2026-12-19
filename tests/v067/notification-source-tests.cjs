@@ -13,6 +13,39 @@ rows=[item('task-1',{type:'systemError'})];assert.equal(run().notices[0].state,'
 rows=[item('bad-id\"',{type:'active'}),{...item('remote',{type:'active'}),hostId:'other'}];assert.equal(run().notices.length,0);
 rows=[item('task-1',{type:'active'})];Object.defineProperty(rows[0],'turns',{get:()=>[]});Object.defineProperty(rows[0],'prompt',{get:()=>{throw Error('Prompt must not be read');}});assert.equal(run().notices.length,1);
 status='error';assert.equal(run().ready,false);assert.equal(run().notices.length,0);
+// Main window fallback. The active thread has a prefixed row ID but no summary.
+const sidebar=(...elements)=>JSON.parse(vm.runInNewContext(script,{document:{querySelectorAll:sel=>sel==='button'?[element]:elements}}));
+function row(id,kind='idle',options={}){
+ const {host='local',rowKind='local',selected=false,unread=false,summary=null,propsId=id,propsHost=host}=options;
+ const attrs={'host-id':host,kind:rowKind,id:'local:'+id,title:'标题 '+id,active:String(selected),selected:String(selected)};
+ const meta={conversationId:propsId,hostId:propsHost,isUnread:unread,threadSummary:summary};
+ Object.defineProperty(meta,'turns',{get(){throw Error('Must not read thread contents')}});
+ return {getAttribute:k=>attrs[k.replace('data-app-action-sidebar-thread-','')],
+  __reactFiber$row:{memoizedProps:{conversationId:propsId,statusState:{type:kind,unread}},return:{memoizedProps:meta,return:null}}};
+}
+status='pending';
+const active=row('task-1','loading',{selected:true}),idle=row('task-2','idle',{selected:true});
+assert.deepStrictEqual(sidebar(active,active,idle),{ready:true,notices:[{id:'task-1',state:'running',title:'标题 task-1',updatedAt:null}]});
+assert.deepStrictEqual(sidebar(idle),{ready:true,notices:[]});
+const reused=row('task-2','loading');
+reused.__reactFiber$row.alternate=idle.__reactFiber$row;
+reused.__reactProps$row=idle.__reactFiber$row.memoizedProps;
+assert.deepStrictEqual(sidebar(reused),{ready:true,notices:[]});
+assert.deepStrictEqual(sidebar(),{ready:false,notices:[]});
+assert.equal(sidebar(row('task-1','idle',{unread:true})).notices[0].state,'review');
+assert.equal(sidebar(row('task-1','error')).notices[0].state,'failed');
+const summary={conversationId:'task-1',hostId:'local',updatedAt:123,threadRuntimeStatus:{type:'active',activeFlags:['waitingOnApproval']}};
+assert.deepStrictEqual(sidebar(row('task-1','loading',{summary})).notices.map(n=>[n.state,n.updatedAt]),[['waiting',123]]);
+assert.equal(sidebar(row('task-1','idle',{summary:{...summary,threadRuntimeStatus:{type:'systemError'}}})).notices[0].state,'failed');
+assert.deepStrictEqual(sidebar(active,row('task-2','waiting'),row('task-3','failed')).notices.map(n=>n.state),['waiting','failed','running']);
+for(const bad of [row('task-1','unknown'),row('bad/id','loading'),row('id','loading',{host:'remote'}),
+ row('id','loading',{rowKind:'cloud'}),row('id','loading',{propsId:'other'}),row('id','loading',{propsHost:'remote'}),
+ row('id','loading',{summary}),row('task-1','idle',{summary:{...summary,hostId:'remote'}})])
+ assert.deepStrictEqual(sidebar(bad),{ready:false,notices:[]});
+status='success';rows=[];
+assert.deepStrictEqual(sidebar(active),{ready:true,notices:[]});
+rows=[item('task-3',{type:'active'})];
+assert.deepStrictEqual(sidebar(active).notices.map(n=>n.id),['task-3']);
 const lifecycle=fs.readFileSync(path.join(root,'assets/mini-open-state.js'),'utf8');
 async function health(value,document,expected){
  let listener,timer,cleaned=0,requests=0;
@@ -39,5 +72,5 @@ function mini(markers,visibilityState='visible',readyState='complete'){
  await health(null,mini(full,'visible','loading'),'unknown');
  await health(null,mini(controls),'unknown');
  await health(null,mini(['data-codex-pet-state']),'unknown');
- console.log('PASS: notification metadata, native lifecycle, visible Mini fallback, hidden and incomplete surfaces, listener cleanup');
+ console.log('PASS: notification metadata, local sidebar fallback, source priority, matching and deduplication, native lifecycle, visible Mini fallback, hidden and incomplete surfaces, listener cleanup');
 })().catch(e=>{console.error(e);process.exitCode=1});
