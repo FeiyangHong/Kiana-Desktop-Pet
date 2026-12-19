@@ -2,7 +2,7 @@
 param([Parameter(Mandatory=$true)][string]$SmoothRoot)
 $ErrorActionPreference = 'Stop'
 $dir = Join-Path $SmoothRoot 'app/scripts'
-# Only migrate stock 1.0.3 and the first local hotfix. Never execute installed code.
+# Only migrate known 1.0.3 versions. Never execute installed code.
 $stock = @{
   'pet-common.ps1'   = '26B8226719B01BC9196DAA96A10168B3CED817169517083CA7A44F6E0592400B'
   'start-smooth.ps1' = 'E5A9FD66E1F09E8464B1AF253EE90A512C4B3D9CA535093A28D7D99EBA8DB572'
@@ -21,7 +21,8 @@ foreach ($name in 'pet-common.ps1','start-smooth.ps1','activate-app.ps1') {
   $original = [IO.File]::ReadAllText($path)
   if ($name -eq 'activate-app.ps1' -and $original -ceq $activation) { continue }
   if ($hash -eq $hotfix[$name] -and $name -ne 'activate-app.ps1') { continue }
-  if ($hash -notin @($stock[$name],$hotfix[$name])) {
+  $previous = $name -eq 'activate-app.ps1' -and $hash -eq 'C5A040E0CAC931C9AF177388061811A30ADDFE06DC3864EC8B55A1965669C8FF'
+  if (-not $previous -and $hash -notin @($stock[$name],$hotfix[$name])) {
     Write-Warning "保留自定义或新版平滑启动器，未修改任何脚本（$name）。"
     return
   }
