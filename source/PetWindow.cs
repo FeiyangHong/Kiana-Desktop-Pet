@@ -133,6 +133,7 @@ namespace KianaPet {
   public void CapturePreview(){if(settingsWindow!=null)settingsWindow.Capture(Path.Combine(Store.Root,"settings-preview.png"));UpdateLayout();var bitmap=new RenderTargetBitmap((int)ActualWidth,(int)ActualHeight,96,96,PixelFormats.Pbgra32);bitmap.Render(this);var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));using(var stream=File.Create(Path.Combine(Store.Root,"pet-preview.png"))){encoder.Save(stream);}}
   void OpenMenu(){ShowPetMenu(BuildPetMenu());}
   ContextMenu BuildPetMenu(){ContextMenu menu=PetMenus.Create();menu.PlacementTarget=sprite;menu.Placement=System.Windows.Controls.Primitives.PlacementMode.MousePoint;
+   AddAppShortcuts(menu);
    var shuffleNow=new MenuItem{Header="立即随机换装",IsEnabled=CanRequestSkinShuffle};shuffleNow.Click+=delegate{RequestSkinShuffle();};menu.Items.Add(shuffleNow);
    var skins=Submenu(menu,"换一套衣服");foreach(PetInfo pet in Pets){string id=pet.Id;var item=new MenuItem{Header=pet.Name,IsCheckable=true,IsChecked=id==Settings.Skin};item.Click+=delegate{SelectSkin(id);};skins.Items.Add(item);}
    skins.Items.Add(new Separator());Add(skins,"今天固定这套",HoldSkinToday);Add(skins,"恢复随机换装并重新计时",ResumeSkinShuffle);

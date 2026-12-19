@@ -14,7 +14,9 @@ namespace KianaPet {
    if(theme==null||dark!=PetPalette.Dark){dark=PetPalette.Dark;string x=Theme;if(PetPalette.Dark)x=x.Replace("#FCFCFD","#27262D").Replace("#DEDDE4","#48434F").Replace("#EEEBF5","#45404F").Replace("#EAE7F0","#48434F").Replace("#8066AE","#CDB5F2").Replace("#8D8798","#C0BACB");theme=(ResourceDictionary)XamlReader.Parse(x);}
    ContextMenu menu=new ContextMenu{StaysOpen=false,FontFamily=new FontFamily("Microsoft YaHei UI"),FontSize=13,Foreground=PetPalette.Brush(PetPalette.Ink),MinWidth=238,UseLayoutRounding=true,SnapsToDevicePixels=true};
    TextOptions.SetTextFormattingMode(menu,TextFormattingMode.Display);TextOptions.SetTextRenderingMode(menu,TextRenderingMode.ClearType);TextOptions.SetTextHintingMode(menu,TextHintingMode.Fixed);
-   menu.Resources.MergedDictionaries.Add(theme);menu.Style=(Style)theme[typeof(ContextMenu)];return menu;
+   menu.Resources.MergedDictionaries.Add(theme);menu.Style=(Style)theme[typeof(ContextMenu)];
+   menu.Resources[MenuItem.SeparatorStyleKey]=theme[typeof(Separator)];
+   return menu;
   }
   const string Theme=@"<ResourceDictionary xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml'>
 <Style TargetType='{x:Type ContextMenu}'>
@@ -34,9 +36,11 @@ namespace KianaPet {
  <Setter Property='Template'><Setter.Value><ControlTemplate TargetType='{x:Type MenuItem}'>
   <Grid>
    <Border x:Name='Row' Background='{TemplateBinding Background}' CornerRadius='7' Padding='{TemplateBinding Padding}'>
-    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width='21'/><ColumnDefinition Width='*'/><ColumnDefinition Width='17'/></Grid.ColumnDefinitions>
+    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width='21'/><ColumnDefinition Width='*'/><ColumnDefinition Width='Auto' MinWidth='17'/></Grid.ColumnDefinitions>
+     <ContentPresenter ContentSource='Icon' HorizontalAlignment='Left' VerticalAlignment='Center'/>
      <TextBlock x:Name='Check' Text='✓' Foreground='#8066AE' FontSize='13' Visibility='Collapsed' VerticalAlignment='Center'/>
      <ContentPresenter Grid.Column='1' ContentSource='Header' RecognizesAccessKey='True' VerticalAlignment='Center' Margin='0,0,10,0'/>
+     <ContentPresenter Grid.Column='2' Content='{TemplateBinding Tag}' HorizontalAlignment='Right' VerticalAlignment='Center'/>
      <Path x:Name='Arrow' Grid.Column='2' Data='M 0,0 L 4,4 L 0,8' Stroke='#8D8798' StrokeThickness='1.2' HorizontalAlignment='Right' VerticalAlignment='Center' Visibility='Collapsed'/>
     </Grid>
    </Border>
