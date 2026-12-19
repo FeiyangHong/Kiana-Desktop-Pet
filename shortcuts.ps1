@@ -1,4 +1,4 @@
-# Keep one pet entry. Archive only known shortcuts owned by this installation.
+﻿# Keep one pet entry. Archive only known shortcuts owned by this installation.
 function Set-KianaShortcuts {
  param([Parameter(Mandatory=$true)][string]$InstallRoot,
  [string]$DesktopFolder=[Environment]::GetFolderPath('Desktop'),

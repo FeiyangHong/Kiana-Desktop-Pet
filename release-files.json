@@ -8,6 +8,8 @@
     "tools/Invoke-TaskWithNotice.ps1",
     "docs/companion-features.md",
     "ChatGPT平滑联动组件.zip",
+    "scripts/Update-SmoothLauncher.ps1",
+    "scripts/smooth/activate-app.ps1",
     "KianaDesktopPet.exe",
     "KianaHookReceiver.exe",
     "KianaHookReceiver.exe.config",

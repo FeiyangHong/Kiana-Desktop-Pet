@@ -1,5 +1,5 @@
-[CmdletBinding()]
-param([string]$InstallRoot=(Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Codex/PetTools/KianaDesktopPet'),[switch]$NoShortcuts,[switch]$SkipChatGPT,[switch]$VerifyOnly)
+﻿[CmdletBinding()]
+param([string]$InstallRoot=(Join-Path ([Environment]::GetFolderPath('MyDocuments')) 'Codex/PetTools/KianaDesktopPet'),[switch]$NoShortcuts,[switch]$SkipChatGPT,[switch]$UpdateExistingChatGPTOnly,[switch]$VerifyOnly)
 $ErrorActionPreference='Stop'
 $manifest=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'package-manifest.json') -Raw -Encoding UTF8 | ConvertFrom-Json
 if($manifest.product -ne 'Kiana Desktop Pet' -or $manifest.schema -ne 1){throw '安装清单无效。'}
@@ -35,9 +35,14 @@ if(-not $SkipChatGPT){
  $smoothRoot=Join-Path (Split-Path ([IO.Path]::GetFullPath($InstallRoot).TrimEnd('\')) -Parent) 'KianaSmoothPet'
  $smooth=Join-Path $smoothRoot 'app/scripts/launch.cmd'
  if(Test-Path -LiteralPath $smooth){Write-Output '已发现现有 ChatGPT 平滑联动组件。'}
+ elseif($UpdateExistingChatGPTOnly){Write-Output '未安装平滑联动组件，跳过更新。'}
  elseif(Get-AppxPackage -Name OpenAI.Codex -ErrorAction SilentlyContinue){
   try{$support=Join-Path $InstallRoot ('setup-cache/'+(Get-Date -Format 'yyyyMMdd-HHmmss-fff'));Expand-Archive -LiteralPath (Join-Path $PSScriptRoot 'ChatGPT平滑联动组件.zip') -DestinationPath $support; & (Join-Path $support 'install.ps1') -InstallRoot $smoothRoot -NoShortcuts}catch{Write-Warning ('独立桌宠已安装，但 ChatGPT 联动组件未安装成功：'+$_.Exception.Message)}
  }else{Write-Output '未发现对应 ChatGPT 商店应用，独立桌宠仍可使用。以后可单独安装包内联动组件。'}
+ if(Test-Path -LiteralPath $smooth -PathType Leaf){
+  try{& (Join-Path $PSScriptRoot 'scripts/Update-SmoothLauncher.ps1') -SmoothRoot $smoothRoot}
+  catch{Write-Warning ('平滑启动器更新未完成：'+$_.Exception.Message)}
+ }
 }
 if(-not $NoShortcuts){. (Join-Path $PSScriptRoot 'shortcuts.ps1');Set-KianaShortcuts -InstallRoot $InstallRoot}
 @{version=$manifest.version;installedAt=(Get-Date).ToString('o');appRoot=$appRoot} | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $InstallRoot 'installation.json') -Encoding UTF8

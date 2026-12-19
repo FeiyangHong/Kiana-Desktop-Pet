@@ -45,7 +45,7 @@ try {
   foreach($target in $targets){$process=Get-Process -Id $target.ProcessId -ErrorAction SilentlyContinue;if($process -and -not $process.WaitForExit(12000)){throw '桌宠尚未保存并退出，未覆盖程序。请从托盘退出后重试。'}}
   $stopped=$true
  }
- & (Join-Path $stage 'install.ps1') -InstallRoot $InstallRoot -SkipChatGPT
+ & (Join-Path $stage 'install.ps1') -InstallRoot $InstallRoot -UpdateExistingChatGPTOnly
  $binding=[ordered]@{RepositoryRoot=$repo;InstallRoot=$InstallRoot}
  $binding | ConvertTo-Json | Set-Content -LiteralPath $bindingFile -Encoding utf8
  $binding | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $InstallRoot 'repository.json') -Encoding utf8
