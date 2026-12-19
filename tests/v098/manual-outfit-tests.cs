@@ -25,7 +25,7 @@ class ManualOutfitTests {
    pet.Settings.SkinShuffleActions=new string[0];Clear(pet);pet.SelectSkin(Other(pet));Check(!Running(pet)&&F(pet,"interaction")==null&&SkinChangeMessages.Contains(((TextBlock)F(pet,"bubbleText")).Text),"empty manual action selection gives only a varied bubble");double start=(double)F(pet,"stateAt");var image=((Image)F(pet,"sprite")).Source;Clear(pet);pet.SelectSkin(pet.Settings.Skin);Check(((Border)F(pet,"bubble")).Visibility!=Visibility.Visible&&ReferenceEquals(image,((Image)F(pet,"sprite")).Source)&&(double)F(pet,"stateAt")==start,"same-skin selection does not replay an action or bubble");
    pet.Settings.SkinShuffleActions=new[]{"stretch"};pet.Settings.LinkChatGPT=true;pet.Link.Current.Connected=true;pet.Link.Current.State="running";pet.Link.Current.At=DateTime.UtcNow;Clear(pet);pet.SelectSkin(Other(pet));Check(!Running(pet)&&F(pet,"interaction")==null&&((Border)F(pet,"bubble")).Visibility!=Visibility.Visible,"manual outfit change respects active GPT priority");pet.Settings.LinkChatGPT=false;
    pet.Settings.ReduceMotion=true;Call(pet,"ApplyInputOptions");Clear(pet);pet.SelectSkin(Other(pet));Check(!Running(pet)&&SkinChangeMessages.Contains(((TextBlock)F(pet,"bubbleText")).Text),"reduced-motion manual change keeps static shared feedback");pet.Settings.ReduceMotion=false;Call(pet,"ApplyInputOptions");
-   pet.CancelSkinShuffleRequest();var context=(ContextMenu)Call(pet,"BuildPetMenu");var request=context.Items.OfType<MenuItem>().Single(m=>Convert.ToString(m.Header)=="立即随机换装");Check(request.IsEnabled&&context.Items.IndexOf(request)==1,"pet context menu exposes a top-level randomize action");request.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));Check(pet.SkinShuffleRequested&&!pet.Settings.SkinShuffleEnabled,"context menu queues a one-shot while automatic mode is off");context=(ContextMenu)Call(pet,"BuildPetMenu");Check(!context.Items.OfType<MenuItem>().Single(m=>Convert.ToString(m.Header)=="立即随机换装").IsEnabled,"queued context action cannot accumulate requests");pet.CancelSkinShuffleRequest();
+   pet.CancelSkinShuffleRequest();var context=(ContextMenu)Call(pet,"BuildPetMenu");var request=context.Items.OfType<MenuItem>().Single(m=>Convert.ToString(m.Header)=="立即随机换装");Check(request.IsEnabled&&context.Items.IndexOf(request)==0,"pet context menu exposes a top-level randomize action");request.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));Check(pet.SkinShuffleRequested&&!pet.Settings.SkinShuffleEnabled,"context menu queues a one-shot while automatic mode is off");context=(ContextMenu)Call(pet,"BuildPetMenu");Check(!context.Items.OfType<MenuItem>().Single(m=>Convert.ToString(m.Header)=="立即随机换装").IsEnabled,"queued context action cannot accumulate requests");pet.CancelSkinShuffleRequest();
    using(var tray=(System.Windows.Forms.ContextMenuStrip)Call(pet,"BuildTrayMenu")){Check(tray.Items.Count==5&&!tray.Items.Cast<System.Windows.Forms.ToolStripItem>().Any(i=>i.Text.Contains("ChatGPT")||i.Text.Contains("网易云")),"tray menu remains unchanged");var item=tray.Items.Cast<System.Windows.Forms.ToolStripItem>().Single(i=>i.Text=="立即随机换装");Check(item.Enabled,"tray context menu also exposes randomization");item.PerformClick();await Task.Delay(50);Check(pet.SkinShuffleRequested,"tray action dispatches into the same one-shot queue");}pet.CancelSkinShuffleRequest();
    var originalGPT=pet.Link.Current;var originalMusic=pet.Music.Current;
    bool originalDark=PetPalette.Dark;
@@ -35,8 +35,9 @@ class ManualOutfitTests {
    foreach(bool dark in new[]{false,true}){
     PetPalette.Dark=dark;
     var shortcuts=(ContextMenu)Call(pet,"BuildPetMenu");
-    var group=(MenuItem)shortcuts.Items[0];
-    Check(Equals(group.Header,"快捷启动")&&group.Items.Count==2,"one launcher submenu at top of pet menu");
+    var desktop=shortcuts.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"桌面活动与位置"));
+    var group=shortcuts.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"快捷启动"));
+    Check(shortcuts.Items.IndexOf(group)==shortcuts.Items.IndexOf(desktop)+1&&group.Items.Count==2,"quick launch immediately follows desktop activity and position");
     var chat=(MenuItem)group.Items[0];var music=(MenuItem)group.Items[1];
     Check(Equals(chat.Header,"打开 ChatGPT")&&Equals(music.Header,"打开网易云音乐"),"both apps in launcher submenu");
     Check(!chat.HasItems&&!music.HasItems&&chat.Icon!=null&&music.Icon!=null,"both launchers are single-click actions with icons");
@@ -52,7 +53,7 @@ class ManualOutfitTests {
    }
    Set(pet,"<UpdatingGPT>k__BackingField",true);
    var locked=(ContextMenu)Call(pet,"BuildPetMenu");
-   var lockedApps=(MenuItem)locked.Items[0];
+   var lockedApps=locked.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"快捷启动"));
    Check(!((MenuItem)lockedApps.Items[0]).IsEnabled&&((MenuItem)lockedApps.Items[1]).IsEnabled,"updating GPT only disables its shortcut");
    pet.Settings.LargeTouchTargets=true;
    var touch=(ContextMenu)Call(pet,"BuildPetMenu");
