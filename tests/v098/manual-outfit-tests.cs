@@ -30,7 +30,7 @@ class ManualOutfitTests {
    var originalGPT=pet.Link.Current;var originalMusic=pet.Music.Current;
    bool originalDark=PetPalette.Dark;
    pet.Settings.LinkChatGPT=pet.Settings.MusicEnabled=true;
-   pet.Link.Current=new BridgeState{Connected=true};
+   pet.Link.Current=new BridgeState{Connected=true,AppOpen=true,MiniStatus="ready",CanChat=true,CanVoice=true};
    pet.Music.Current=new MusicState{Connected=true,Playing=true};
    foreach(bool dark in new[]{false,true}){
     PetPalette.Dark=dark;
@@ -41,7 +41,7 @@ class ManualOutfitTests {
     var chat=(MenuItem)group.Items[0];var music=(MenuItem)group.Items[1];
     Check(Equals(chat.Header,"打开 ChatGPT")&&Equals(music.Header,"打开网易云音乐"),"both apps in launcher submenu");
     Check(!chat.HasItems&&!music.HasItems&&chat.Icon!=null&&music.Icon!=null,"both launchers are single-click actions with icons");
-    Check(((TextBlock)chat.Tag).Text=="已连接"&&((TextBlock)music.Tag).Text=="播放中","current connection and playback labels");
+    Check(((TextBlock)chat.Tag).Text=="完整联动"&&((TextBlock)music.Tag).Text=="播放中","current connection and playback labels");
     shortcuts.Measure(new Size(340,900));shortcuts.Arrange(new Rect(shortcuts.DesiredSize));shortcuts.UpdateLayout();
     Capture(shortcuts,dark?"shortcuts-dark.png":"shortcuts.png");
     Check(shortcuts.ActualHeight<=385&&group.ActualHeight>=30,"compact main menu keeps full font and usable targets");
@@ -51,6 +51,10 @@ class ManualOutfitTests {
     Capture(apps,dark?"apps-dark.png":"apps.png");
     Check(chat.ActualHeight>=30&&music.ActualHeight>=30,"launch rows render at full height");
    }
+   pet.Link.Current.MiniStatus="closed";pet.Link.Current.NotificationSource="main";
+   var backupMenu=(ContextMenu)Call(pet,"BuildPetMenu");
+   var backup=backupMenu.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"快捷启动"));
+   Check(((TextBlock)((MenuItem)backup.Items[0]).Tag).Text=="备用联动","main-only task source is not shown as full");
    Set(pet,"<UpdatingGPT>k__BackingField",true);
    var locked=(ContextMenu)Call(pet,"BuildPetMenu");
    var lockedApps=locked.Items.OfType<MenuItem>().Single(i=>Equals(i.Header,"快捷启动"));

@@ -5,6 +5,36 @@ using System.Threading;
 using System.Threading.Tasks;
 
 namespace KianaPet {
+ // Require independent post-launch observations. Re-reading one cached snapshot
+ // on each timer tick cannot prove that the new Mini is still synchronizing.
+ public sealed class GPTUpdateVerification {
+  readonly DateTime since;
+  DateTime last;
+  string previous="";
+  public string Message {get;private set;}
+  public GPTUpdateVerification(DateTime start){since=start;Message="联动尚未确认，请检查连接状态";}
+  public bool Observe(BridgeState s,DateTime now,bool running,bool enabled,string mode){
+   string level=running && s.At>=since && s.At<=now && now-s.At<TimeSpan.FromSeconds(10)?LinkHealth.Level(s):"";
+   if(!enabled && running){Message="已启动，联动保持关闭";return true;}
+   bool hooks=mode=="hooks" && level==LinkHealth.Hooks;
+   if(hooks || (mode!="hooks" && level==LinkHealth.Full)){
+    if(previous==level && s.At>last){
+     Message=hooks?"Hooks 联动已恢复":"完整联动已恢复，Mini 已同步";
+     return true;
+    }
+    previous=level;last=s.At;
+    Message=hooks?"正在核验 Hooks 联动":"Mini 已响应，等待再次同步";
+    return false;
+   }
+   previous="";
+   Message=level==LinkHealth.Backup?(s.MiniStatus=="ready"?"备用联动，Mini 已就绪，通知来自主窗口":"备用联动，仅主窗口可用，Mini 尚未恢复"):
+    level==LinkHealth.Partial?"部分联动，Mini 的聊天或语音入口尚未就绪":
+    level==LinkHealth.Hooks?"当前使用 Hooks，Mini 尚未确认":
+    mode=="hooks"?"Hooks 状态尚未确认":"Mini 联动尚未确认，请检查连接状态";
+   return false;
+  }
+ }
+
  public sealed partial class PetWindow {
   // The pet owns the request. Closing settings must not cancel a voluntary exit wait.
   CancellationTokenSource chatGPTExitWait;
@@ -71,22 +101,24 @@ namespace KianaPet {
     if(code!=0 && code!=14 && code!=16 && code!=17){
      outcome="无法核验安装或启动组件，已停止。请检查 Microsoft Store 和桌宠安装";return;
     }
-    var since=DateTime.UtcNow;
+    var verification=new GPTUpdateVerification(DateTime.UtcNow);
     UpdateProgress("正在确认 ChatGPT 版本和桌宠联动…");
     bool ready=false;
     for(int i=0;i<45 && !quitting;i++){
-     if(i%5==0 && !busyPoll)ReconnectChatGPT();
+     if(i==0 && !busyPoll)ReconnectChatGPT();
+     else if(i%5==0 && !busyPoll)Poll(null,EventArgs.Empty);
      await Task.Delay(1000);
+     if(quitting)return;
      var state=Link.Current;
-     if(CompanionLauncher.Running("ChatGPT") && (!Settings.LinkChatGPT ||
-         (state.At>=since && state.Connected && !state.Stale))){ready=true;break;}
+     ready=verification.Observe(state,DateTime.UtcNow,CompanionLauncher.Running("ChatGPT"),Settings.LinkChatGPT,mode);
+     if(ready)break;
+     if(UpdateMessage!=verification.Message)UpdateProgress(verification.Message);
     }
     if(quitting)return;
     UpdateInstalled=await Task.Run(()=>ChatGPTVersions.ReadLocal().Current);
     bool applied=UpdateInstalled!=null && UpdateInstalled>=target;
     string version=applied?"已更新":code==16?"未获取到新版，请稍后检查商店":"更新未完成，请检查 Microsoft Store";
-    string connection=!ready?"联动尚未确认，请检查连接状态":Settings.LinkChatGPT?"联动已恢复":"已启动，联动保持关闭";
-    outcome=version+" · "+connection;
+    outcome=version+" · "+(ready?verification.Message:"核验超时，"+verification.Message);
    }catch(OperationCanceledException){
     outcome="已取消等待，未执行更新";
    }catch(Exception e){

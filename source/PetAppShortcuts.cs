@@ -14,17 +14,17 @@ namespace KianaPet {
    var gpt=Link.Current;
    var music=Music.Current;
    var now=DateTime.UtcNow;
-   bool connected=Settings.LinkChatGPT && gpt.Connected && !gpt.Stale && now-gpt.At<TimeSpan.FromSeconds(10);
+   string level=Settings.LinkChatGPT && now-gpt.At<TimeSpan.FromSeconds(10)?LinkHealth.Level(gpt):"";
    bool listening=Settings.MusicEnabled && music.Connected && now-music.At<TimeSpan.FromSeconds(10);
    string chatState=UpdatingGPT?(WaitingForGPT?"等待退出":"更新中"):
-    connected?"已连接":CompanionLauncher.Running("ChatGPT")?"运行中":"未启动";
+    level!=""?level:CompanionLauncher.Running("ChatGPT")?"运行中":"未启动";
    string musicState=listening?(music.Playing?"播放中":"已连接"):
     CompanionLauncher.Running("cloudmusic")?"运行中":"未启动";
    var chatIcon=new Image{Source=NoticeSourceIcons.Resolve("ChatGPT",true,PetPalette.Dark),Width=16,Height=16};
    var note=new TextBlock{Text="♫",FontFamily=new FontFamily("Segoe UI Symbol"),FontSize=12,
     TextAlignment=TextAlignment.Center,Foreground=Brushes.White,VerticalAlignment=VerticalAlignment.Center};
    var musicIcon=new Border{Width=16,Height=16,CornerRadius=new CornerRadius(8),Background=PetPalette.Brush(PetPalette.Hex("#E33742")),Child=note};
-   group.Items.Add(AppShortcut(menu,"打开 ChatGPT",chatIcon,chatState,connected && !UpdatingGPT,chat:true));
+   group.Items.Add(AppShortcut(menu,"打开 ChatGPT",chatIcon,chatState,(level==LinkHealth.Full || level==LinkHealth.Hooks) && !UpdatingGPT,chat:true));
    group.Items.Add(AppShortcut(menu,"打开网易云音乐",musicIcon,musicState,listening,chat:false));
   }
 

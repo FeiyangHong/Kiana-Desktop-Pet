@@ -21,7 +21,7 @@ namespace KianaPet {
   }
   public async void RepairChatGPT(){if(UpdatingGPT&&!WaitingForGPT){Say("正在更新 ChatGPT，请稍候。",4);return;}if(busyPoll||quitting)return;busyPoll=true;try{
    Link.StaleGraceSeconds=Settings.NotificationGraceSeconds;Link.RequestReconnect();await Link.Poll(Settings.LinkChatGPT,Settings.BackgroundMini,Settings.GPTConnectionMode);
-   if(Settings.GPTConnectionMode!="cdp"){ObserveBridgeNotifications();Say(Link.Current.Connected?"当前连接方式已同步。":"请检查本机 Hooks 的注册与信任；无需重启 GPT。",4);return;}string action=StartupRules.RepairAction(Link.Current.Code);
+   if(Settings.GPTConnectionMode!="cdp"){ObserveBridgeNotifications();Say(Link.Current.Connected?Link.Current.Label:"请检查本机 Hooks 的注册与信任；无需重启 GPT。",4);return;}string action=StartupRules.RepairAction(Link.Current.Code);
    if(action=="launcher")LaunchChatGPT();else if(action=="disabled")Say("请先开启 ChatGPT 联动。",4);
    ObserveBridgeNotifications();
   }finally{busyPoll=false;linkFailures=0;poll.Interval=TimeSpan.FromSeconds(2);if(settingsWindow!=null)settingsWindow.UpdateStatus();}}

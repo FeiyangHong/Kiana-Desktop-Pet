@@ -68,6 +68,34 @@ class ChatGPTVersionTests {
   await Task.Delay(100);
   Check(code==16 && stage.Contains("Microsoft Store"),"worker argument quoting, status and exit code");
  }
+ static void TestMiniVerification(){
+  var now=DateTime.UtcNow;
+  var check=new GPTUpdateVerification(now);
+  var s=new BridgeState{AppOpen=true,Connected=true,CanChat=true,CanVoice=true,MiniStatus="ready",At=now.AddSeconds(-1)};
+  Check(!check.Observe(s,now,true,true,"cdp"),"pre-update sample rejected");
+  s.At=now;s.MiniStatus="closed";s.NotificationSource="main";s.MainReady=true;s.CanChat=s.CanVoice=false;
+  LinkHealth.Describe(s,true);
+  Check(s.Label.Contains("备用联动") && !check.Observe(s,now,true,true,"cdp") && check.Message.Contains("仅主窗口"),"main alone cannot verify Mini");
+  s.MiniStatus="ready";s.CanChat=true;
+  Check(!check.Observe(s,now,true,true,"cdp") && check.Message.Contains("部分联动"),"partial controls");
+  s.CanVoice=true;
+  Check(!check.Observe(s,now,true,true,"cdp") && check.Message.Contains("通知来自主窗口"),"main notifications cannot prove full recovery");
+  s.NotificationSource="mini";
+  Check(!check.Observe(s,now,true,true,"cdp") && !check.Observe(s,now,true,true,"cdp"),"one sample never counted twice");
+  s.Stale=true;
+  Check(!check.Observe(s,now,true,true,"cdp"),"cached notices reset verification");
+  s.Stale=false;s.At=now.AddSeconds(2);
+  Check(!check.Observe(s,s.At,true,true,"cdp"),"require consecutive good samples");
+  s.At=now.AddSeconds(4);
+  Check(check.Observe(s,s.At,true,true,"cdp") && check.Message.Contains("完整联动"),"two live Mini samples, no badge required");
+  Check(!check.Observe(s,s.At.AddSeconds(11),true,true,"cdp"),"reject expired sample");
+  s.ConnectionSource="hooks";
+  Check(!check.Observe(s,s.At,true,true,"cdp") && !check.Observe(s,s.At,true,true,"auto"),"Hooks fallback cannot impersonate Mini");
+  Check(!check.Observe(s,s.At,true,true,"hooks"),"first Hooks sample");
+  s.At=s.At.AddSeconds(2);
+  Check(check.Observe(s,s.At,true,true,"hooks") && check.Message.Contains("Hooks"),"explicit Hooks verified separately");
+  Check(check.Observe(s,s.At,true,false,"cdp") && check.Message.Contains("保持关闭"),"disabled mode stays disabled");
+ }
  static async Task TestUpdateUI(PetWindow pet,SettingsWindow w,ChatGPTVersions local){
   if(local.Current==null)return;
   var install=Find(w,"立即更新");
@@ -149,6 +177,7 @@ class ChatGPTVersionTests {
     window.Width=window.MinWidth;
     window.Capture(Path.Combine(Store.Root,"narrow.png"));
     Check(check.ActualWidth>0 && current.ActualHeight>0 && latest.ActualHeight>0 && status.ActualHeight>0,"minimum window size layout");
+    TestMiniVerification();
     await TestUpdateUI(pet,window,local);
     await TestWorkerBridge();
     result=0;

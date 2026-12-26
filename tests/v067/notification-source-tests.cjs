@@ -47,20 +47,55 @@ assert.deepStrictEqual(sidebar(active),{ready:true,notices:[]});
 rows=[item('task-3',{type:'active'})];
 assert.deepStrictEqual(sidebar(active).notices.map(n=>n.id),['task-3']);
 const lifecycle=fs.readFileSync(path.join(root,'assets/mini-open-state.js'),'utf8');
+async function serviceTests(){
+ const entry={type:'module',src:'app://local/assets/345.aabb11.js'};
+ const calls=[];
+ let listener,opened=false;
+ const overlay={
+  toggle:arg=>{calls.push(arg.open);opened=arg.open;},
+  requestOpenState:()=>listener({data:{type:'avatar-overlay-open-state-changed',isOpen:opened}})
+ };
+ const exports={setAppHost(){},setAppServices(){},appServices:{avatarOverlay:overlay}};
+ const window={document:{scripts:[entry]},location:{host:'local'},
+  addEventListener:(_,f)=>listener=f,removeEventListener:()=>listener=null,
+  electronBridge:{sendMessageFromView:m=>calls.push(m.type)}};
+ const load=async url=>{
+  calls.push(url);
+  return {__webpack_require__:{c:{changedModuleId:{exports}}}};
+ };
+ const run=open=>vm.runInNewContext(lifecycle.replace('import(url.href)','load(url.href)')+'('+open+')',
+  {window,load,URL,setTimeout,clearTimeout});
+ assert.equal(await run(false),'service:closed');
+ assert.equal(await run(true),'service:requested');
+ assert.equal(await run(true),'service:requested');
+ assert.equal(await run(false),'service:open');
+ assert.equal(listener,null);
+ assert.deepStrictEqual(calls,[entry.src,entry.src,true,entry.src,true,entry.src]);
+ calls.length=0;
+ entry.src='https://external.invalid/assets/345.aabb11.js';
+ assert.equal(await run(true),'legacy:requested');
+ assert.deepStrictEqual(calls,['avatar-overlay-open']);
+ entry.src='app://local/assets/123.abc.js';
+ overlay.toggle=()=>{throw Error('unavailable')};
+ assert.equal(await run(true),'unavailable');
+ assert.equal(calls.length,2);
+}
 async function health(value,document,expected){
  let listener,timer,cleaned=0,requests=0;
- const result=vm.runInNewContext(lifecycle,{setTimeout:f=>(timer=f,1),clearTimeout:()=>{},window:{
+ const result=vm.runInNewContext(lifecycle+"(false)",{setTimeout:f=>(timer=f,1),clearTimeout:()=>{},window:{
   document,addEventListener:(_,f)=>listener=f,removeEventListener:()=>cleaned++,
   electronBridge:{sendMessageFromView:m=>{assert.equal(m.type,'avatar-overlay-open-state-request');requests++;}}
  }});
+ await new Promise(setImmediate);
  if(value!==null)listener({data:{type:'avatar-overlay-open-state-changed',isOpen:value}});
  timer();
- assert.equal(await result,expected);assert.equal(cleaned,1);assert.equal(requests,1);
+ assert.equal(await result,expected==='unknown'?expected:(value===null?'surface:':'legacy:')+expected);assert.equal(cleaned,1);assert.equal(requests,1);
 }
 function mini(markers,visibilityState='visible',readyState='complete'){
  return {visibilityState,readyState,querySelector:selector=>markers.some(name=>selector.includes(name))?{}:null};
 }
 (async()=>{
+ await serviceTests();
  const controls=['composer','voice-controls'],full=[...controls,'data-codex-pet-state'];
  await health(true,undefined,'open');
  await health(false,mini(full),'closed');

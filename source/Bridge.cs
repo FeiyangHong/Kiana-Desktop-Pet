@@ -10,7 +10,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web.Script.Serialization;
 namespace KianaPet {
- public sealed class BridgeState {public bool Stale,MainReady;public string ConnectionSource="cdp";public bool CanOpenTasks=true;public string MiniStatus="unknown",MainStatus="unknown";public string NotificationSource="mini";[ScriptIgnore]public BridgeNotice[] Notices=new BridgeNotice[0];public string Code="connecting",Hint="正在检测连接。";public DateTime? LastSuccessAt,LastChatAt,LastVoiceAt,LastNotificationsAt;public bool AppOpen; public bool Connected;public string State="idle";public string Label="等待连接";public bool CanChat,CanVoice,CanNotifications;public int NotificationCount;public string NotificationText="",NotificationColor="";public DateTime At=DateTime.UtcNow;}
+ public sealed class BridgeState {public bool Stale,MainReady;public string ConnectionSource="cdp";public bool CanOpenTasks=true;public string MiniProtocol="",MiniStatus="unknown",MainStatus="unknown";public string NotificationSource="mini";[ScriptIgnore]public BridgeNotice[] Notices=new BridgeNotice[0];public string Code="connecting",Hint="正在检测连接。";public DateTime? LastSuccessAt,LastChatAt,LastVoiceAt,LastNotificationsAt;public bool AppOpen; public bool Connected;public string State="idle";public string Label="等待连接";public bool CanChat,CanVoice,CanNotifications;public int NotificationCount;public string NotificationText="",NotificationColor="";public DateTime At=DateTime.UtcNow;}
  public sealed partial class Bridge:IDisposable {
   readonly CancellationTokenSource shutdown=new CancellationTokenSource();
   readonly HttpClient http=new HttpClient(new HttpClientHandler{UseProxy=false,AllowAutoRedirect=false}){Timeout=TimeSpan.FromSeconds(2)};
@@ -18,6 +18,7 @@ namespace KianaPet {
   HookConnection hookConnection;
   string lastError="";DateTime? lastSuccessAt,noStateSince;
   public void RequestReconnect(){lastOpenAttempt=DateTime.MinValue;noStateSince=null;}
+  string miniProtocol="";
   bool backgroundMini,leaseActive;DateTime lastOpenAttempt=DateTime.MinValue;
   readonly SemaphoreSlim access=new SemaphoreSlim(1,1);
   static readonly string RestoreMini="window.__kianaBackgroundMiniV1?.restore();";
@@ -34,18 +35,22 @@ namespace KianaPet {
    next.AppOpen=CompanionLauncher.Running("ChatGPT");
    if(!enabled){if(leaseActive){try{await Evaluate(RestoreMini+"'restored'").ConfigureAwait(false);}catch{}leaseActive=false;}BridgeDiagnostics.Set(next,"disabled","联动已关闭","开启读取 ChatGPT Mini 状态后自动连接。");PublishState(next);return;}
    if(!next.AppOpen){noStateSince=null;BridgeDiagnostics.Set(next,"app-closed","ChatGPT 未运行 · 独立陪伴","需要联动时，使用平滑启动器打开 ChatGPT。");PublishState(next);return;}
+   miniProtocol="";
    string presentation=backgroundMini?BackgroundScript():leaseActive?RestoreMini:"";
    object data=Parse(await Evaluate(presentation+InspectExpression,backgroundMini).ConfigureAwait(false));leaseActive=backgroundMini;object[] states=Get(data,"states") as object[];if(states==null)throw new Exception("No states");
    string[] priority={"waiting","failed","review","running","waving","jumping","idle","running-left","running-right"};next.State=priority.FirstOrDefault(v=>states.Any(x=>Convert.ToString(x)==v))??"idle";next.Connected=states.Length>0;next.MiniStatus=next.Connected?"ready":"preparing";
-   next.CanChat=Convert.ToBoolean(Get(data,"chat"));next.CanVoice=Convert.ToBoolean(Get(data,"voice"));next.CanNotifications=Convert.ToBoolean(Get(data,"notifications"));next.NotificationCount=Convert.ToInt32(Get(data,"count"));next.NotificationText=Str(data,"countText");next.NotificationColor=Str(data,"badgeColor");
-   next.Label=next.Connected?(backgroundMini?"ChatGPT 已联动（Mini 后台） · ":"ChatGPT 已联动 · ")+Name(next.State):"接口已连接 · Mini 正在准备";lastError="";next.Code=next.Connected?"connected":"mini-preparing";next.Hint=next.Connected?"每两秒自动同步；断线后自动重试。":"Mini 正在加载；若持续出现，可手动显示 Mini 后重新检测。";if(next.Connected){noStateSince=null;lastSuccessAt=DateTime.UtcNow;next.LastSuccessAt=lastSuccessAt;}else{if(!noStateSince.HasValue)noStateSince=DateTime.UtcNow;if(DateTime.UtcNow-noStateSince.Value>TimeSpan.FromSeconds(15))BridgeDiagnostics.Set(next,"interface-changed","Mini 长时间未就绪","请重新检测；若仍无状态，可能需要适配新的 ChatGPT 版本。");}
+   next.CanChat=next.Connected&&Convert.ToBoolean(Get(data,"chat"));next.CanVoice=next.Connected&&Convert.ToBoolean(Get(data,"voice"));next.CanNotifications=Convert.ToBoolean(Get(data,"notifications"));next.NotificationCount=Convert.ToInt32(Get(data,"count"));next.NotificationText=Str(data,"countText");next.NotificationColor=Str(data,"badgeColor");
+   if(!next.Connected)next.Label="接口已连接 · Mini 正在准备";
+   lastError="";next.Code=next.Connected?"connected":"mini-preparing";next.Hint=next.Connected?"每两秒自动同步；断线后自动重试。":"Mini 正在加载；若持续出现，可手动显示 Mini 后重新检测。";if(next.Connected){noStateSince=null;lastSuccessAt=DateTime.UtcNow;next.LastSuccessAt=lastSuccessAt;}else{if(!noStateSince.HasValue)noStateSince=DateTime.UtcNow;if(DateTime.UtcNow-noStateSince.Value>TimeSpan.FromSeconds(15))BridgeDiagnostics.Set(next,"interface-changed","Mini 长时间未就绪","请重新检测；若仍无状态，可能需要适配新的 ChatGPT 版本。");}
   }catch(OperationCanceledException error){BridgeDiagnostics.Failure(next,error);}catch(Exception error){if(error.Message!=lastError){lastError=error.Message;Store.Log("Bridge: "+error.Message);}BridgeDiagnostics.Failure(next,error);}
+  next.MiniProtocol=miniProtocol;
   if(enabled&&next.AppOpen){
    try{MergeMainNotifications(next,await Evaluate(AssetScript("main-notification-state.js"),false,false,true).ConfigureAwait(false));
     if(next.NotificationSource=="main"){next.Connected=true;next.Code="fallback";if(next.MiniStatus=="preparing")next.MiniStatus="unsynced";lastSuccessAt=DateTime.UtcNow;next.LastSuccessAt=lastSuccessAt;}}
    catch(Exception){next.MainStatus="unavailable";/* Keep genuine Mini results. */}
   }
   if(enabled&&mode=="auto"&&!next.Connected&&next.AppOpen){if(hookConnection==null)hookConnection=new HookConnection();var hookState=await Task.Run(()=>hookConnection.Read(DateTime.UtcNow,true)).ConfigureAwait(false);if(hookState.Connected)next=hookState;}
+  LinkHealth.Describe(next,backgroundMini);
   PublishState(next);
   }
   // Only toolbar metadata and pet states are read. Actions run exclusively after an explicit toolbar click.
@@ -74,22 +79,35 @@ if(notifications){const candidates=[...notifications.querySelectorAll('span'),no
    object[] targets=await Json(origin+"/json/list",shutdown.Token).ConfigureAwait(false) as object[];
    if(targets==null)throw new Exception("No target list");object target=targets.FirstOrDefault(MiniTarget);
    if(mainOnly){object mainPage=targets.FirstOrDefault(MainTarget);if(mainPage==null)throw new Exception("Main page unavailable");return await EvaluateTarget(mainPage,port,app,expression,userGesture).ConfigureAwait(false);}
-   if(target==null&&ensureMini&&DateTime.UtcNow-lastOpenAttempt>TimeSpan.FromSeconds(15)){
+   string lifecycle=AssetScript("mini-open-state.js");
+   string nativeState=target==null?"missing":await ReadMini(target,port,app,lifecycle,ensureMini).ConfigureAwait(false);
+   if(ensureMini && (nativeState=="missing" || nativeState=="closed") && DateTime.UtcNow-lastOpenAttempt>TimeSpan.FromSeconds(15)){
     object main=targets.FirstOrDefault(MainTarget);
-    if(main!=null){lastOpenAttempt=DateTime.UtcNow;await EvaluateTarget(main,port,app,"(async()=>{if(!window.electronBridge?.sendMessageFromView)return 'unavailable';await window.electronBridge.sendMessageFromView({type:'avatar-overlay-open'});return 'requested';})()",false).ConfigureAwait(false);
-     for(int i=0;i<4&&target==null;i++){await Task.Delay(250,shutdown.Token).ConfigureAwait(false);targets=await Json(origin+"/json/list",shutdown.Token).ConfigureAwait(false) as object[];if(targets!=null)target=targets.FirstOrDefault(MiniTarget);}
+    if(main!=null){
+     lastOpenAttempt=DateTime.UtcNow;
+     string result=await EvaluateTarget(main,port,app,lifecycle+"(true)",false).ConfigureAwait(false);
+     Store.Log("Mini wake: "+(result=="service:requested"?"service":result=="legacy:requested"?"legacy":"unavailable"));
+     // Opening can replace a retained Mini. Never verify against the previous target.
+     for(int i=0;i<4;i++){
+      await Task.Delay(250,shutdown.Token).ConfigureAwait(false);
+      targets=await Json(origin+"/json/list",shutdown.Token).ConfigureAwait(false) as object[];
+      target=targets==null?null:targets.FirstOrDefault(MiniTarget);
+      if(target!=null){nativeState=await ReadMini(target,port,app,lifecycle,true).ConfigureAwait(false);break;}
+     }
     }
    }
    if(target==null)throw new Exception(ensureMini?"Mini 后台未就绪 · 请在 ChatGPT 设置中显示 Mini 一次":"请显示 ChatGPT Mini 宠物，或开启 Mini 后台模式。");
-   // Park before opening so an existing Mini does not add a second visible pet.
-   if(ensureMini)await EvaluateTarget(target,port,app,BackgroundScript()+"'parked'",false).ConfigureAwait(false);
-   string nativeState=await EvaluateTarget(target,port,app,AssetScript("mini-open-state.js"),false).ConfigureAwait(false);
-   if(nativeState=="closed"&&ensureMini&&DateTime.UtcNow-lastOpenAttempt>TimeSpan.FromSeconds(15)){
-    object mainPage=targets.FirstOrDefault(MainTarget);if(mainPage!=null){lastOpenAttempt=DateTime.UtcNow;await EvaluateTarget(mainPage,port,app,OpenMini,false).ConfigureAwait(false);await Task.Delay(250,shutdown.Token).ConfigureAwait(false);nativeState=await EvaluateTarget(target,port,app,AssetScript("mini-open-state.js"),false).ConfigureAwait(false);}
-   }
    if(nativeState=="closed")throw new Exception("Mini 后台窗口已关闭");
    if(nativeState!="open")throw new Exception("Mini 状态查询超时");
    return await EvaluateTarget(target,port,app,expression,userGesture).ConfigureAwait(false);
+  }
+  async Task<string> ReadMini(object target,int port,string app,string lifecycle,bool park){
+   if(park)await EvaluateTarget(target,port,app,BackgroundScript()+"'parked'",false).ConfigureAwait(false);
+   string result=await EvaluateTarget(target,port,app,lifecycle+"(false)",false).ConfigureAwait(false);
+   string[] parts=result.Split(':');
+   if(parts.Length!=2 || (parts[0]!="service" && parts[0]!="legacy" && parts[0]!="surface"))return "unknown";
+   miniProtocol=parts[0];
+   return parts[1];
   }
   async Task<string> EvaluateTarget(object target,int port,string app,string expression,bool userGesture){
    Uri ws=new Uri(Str(target,"webSocketDebuggerUrl"));string id=Str(target,"id");if(!ValidWs(ws,port)||!System.Text.RegularExpressions.Regex.IsMatch(id,"^[A-Za-z0-9._-]{1,200}$")||ws.AbsolutePath!="/devtools/page/"+id||!Native.TrustedPort(port,app))throw new Exception("Untrusted page");
